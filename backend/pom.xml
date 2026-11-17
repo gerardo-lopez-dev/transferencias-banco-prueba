@@ -17,6 +17,8 @@
 		<java.version>21</java.version>
 		<archunit.version>1.5.1</archunit.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
+		<springdoc.version>3.2.0</springdoc.version>
+		<swagger-request-validator.version>3.0.0</swagger-request-validator.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -55,6 +57,11 @@
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-sqlserver</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>${springdoc.version}</version>
 		</dependency>
 
 		<dependency>
@@ -113,6 +120,12 @@
 			<scope>test</scope>
 		</dependency>
 		<dependency>
+			<groupId>com.atlassian.oai</groupId>
+			<artifactId>swagger-request-validator-mockmvc</artifactId>
+			<version>${swagger-request-validator.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
 			<groupId>com.tngtech.archunit</groupId>
 			<artifactId>archunit-junit5</artifactId>
 			<version>${archunit.version}</version>
@@ -128,6 +141,13 @@
 			<resource>
 				<directory>../db/migration</directory>
 				<targetPath>db/migration</targetPath>
+			</resource>
+			<resource>
+				<directory>../api</directory>
+				<includes>
+					<include>openapi.yaml</include>
+				</includes>
+				<targetPath>static</targetPath>
 			</resource>
 		</resources>
 		<plugins>

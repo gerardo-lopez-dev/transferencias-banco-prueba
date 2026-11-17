@@ -15,3 +15,10 @@ spring:
 server:
   # Finishes in-flight requests before shutting down (factor 7). Each profile defines the port.
   shutdown: graceful
+
+# springdoc is off everywhere; only the local profile turns on Swagger UI (nothing is exposed in prod).
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
