@@ -2,18 +2,26 @@ import fp from 'fastify-plugin';
 import { sendProblem } from '../problem.js';
 
 /** Every BFF-originated error leaves as problem+json with `code` and `correlationId`. */
-export default fp(async (app) => {
-  app.setNotFoundHandler((request, reply) =>
-    sendProblem(request, reply, 404, 'NOT_FOUND', 'No encontrado', 'El recurso solicitado no existe.'),
-  );
+export default fp<{ spaFallback?: boolean }>(async (app, options) => {
+  app.setNotFoundHandler((request, reply) => {
+    const path = request.url;
+    const isBackendPath = path === '/api' || path.startsWith('/api/') || path === '/bff' || path.startsWith('/bff/');
+    if (options.spaFallback === true && request.method === 'GET' && !isBackendPath) {
+      return reply.sendFile('index.html');
+    }
+    return sendProblem(request, reply, 404, 'NOT_FOUND', 'No encontrado', 'El recurso solicitado no existe.');
+  });
   app.setErrorHandler((error, request, reply) => {
     const status =
       typeof error === 'object' && error !== null && 'statusCode' in error && typeof error.statusCode === 'number'
         ? error.statusCode
         : 500;
-    if (status >= 500) {
+    if (status >= 500 && ![502, 503, 504].includes(status)) {
       request.log.error({ err: error }, 'unhandled error');
       return sendProblem(request, reply, 500, 'INTERNAL_ERROR', 'Error interno', 'Ocurrió un error inesperado.');
+    }
+    if (status === 502 || status === 503 || status === 504) {
+      return sendProblem(request, reply, 502, 'UPSTREAM_UNAVAILABLE', 'Servicio no disponible', 'El servicio no está disponible. Intentá de nuevo en unos minutos.');
     }
     return sendProblem(request, reply, status, 'INVALID_REQUEST', 'Solicitud inválida', 'La solicitud no es válida.');
   });

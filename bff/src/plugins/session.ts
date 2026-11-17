@@ -9,3 +9,13 @@ export default fp<{ config: Config }>(async (app, { config }) => {
     cookie: { path: '/', httpOnly: true, sameSite: 'strict', secure: config.cookieSecure },
   });
 });
+
+declare module '@fastify/secure-session' {
+  interface SessionData {
+    accessToken: string;
+    username: string;
+    role: 'CLIENTE' | 'OPERADOR';
+    // Epoch milliseconds at which the access token expires.
+    expiresAt: number;
+  }
+}
