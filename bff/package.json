@@ -19,6 +19,7 @@
     "@fastify/secure-session": "8.4",
     "@fastify/static": "^10.1.11",
     "fastify": "5.12",
+    "fastify-plugin": "^6.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
