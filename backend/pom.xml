@@ -9,10 +9,10 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>py.bancoprueba</groupId>
-	<artifactId>banca</artifactId>
+	<artifactId>banking</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>banca</name>
-	<description>Modulo de transferencias - Banco Prueba S.A.</description>
+	<name>banking</name>
+	<description>Transfers module - Banco Prueba S.A.</description>
 	<properties>
 		<java.version>21</java.version>
 		<archunit.version>1.5.1</archunit.version>

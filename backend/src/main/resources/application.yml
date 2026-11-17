@@ -1,17 +1,17 @@
-# Configuración común a todos los entornos. Los valores que cambian por entorno
-# llegan por variable de entorno (CONSTITUTION §V-ter, ADR-013).
+# Configuration common to all environments. Values that change per environment
+# arrive through environment variables (CONSTITUTION §V-ter, ADR-013).
 spring:
   application:
-    name: banca
+    name: banking
   jpa:
     hibernate:
-      # El esquema lo define Flyway; Hibernate solo valida que las entidades coincidan con las tablas.
+      # Flyway defines the schema; Hibernate only validates that entities match the tables.
       ddl-auto: validate
-    # Sin consultas perezosas fuera de la transacción del caso de uso.
+    # No lazy queries outside the use case's transaction.
     open-in-view: false
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
 server:
-  # Termina las peticiones en curso antes de apagarse (factor 7). El puerto lo define cada perfil.
+  # Finishes in-flight requests before shutting down (factor 7). Each profile defines the port.
   shutdown: graceful

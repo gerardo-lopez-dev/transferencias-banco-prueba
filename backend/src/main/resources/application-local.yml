@@ -1,11 +1,11 @@
-# Perfil para correr en la máquina del desarrollador contra el SQL Server del docker-compose.
-# Es el único perfil con valores por defecto, y nunca para secretos (CONSTITUTION §V-ter).
+# Profile for running on the developer's machine against the docker-compose SQL Server.
+# It is the only profile with default values, and never for secrets (CONSTITUTION §V-ter).
 spring:
   config:
-    # Lee el .env de app/ tanto si se arranca desde app/ como desde app/backend/.
+    # Reads app/.env whether started from app/ or from app/backend/.
     import: optional:file:.env[.properties],optional:file:../.env[.properties]
   datasource:
-    url: ${DB_URL:jdbc:sqlserver://localhost:1433;databaseName=banca;encrypt=false}
+    url: ${DB_URL:jdbc:sqlserver://localhost:1433;databaseName=banking;encrypt=false}
     username: ${DB_USER:sa}
     password: ${DB_PASSWORD}
 
