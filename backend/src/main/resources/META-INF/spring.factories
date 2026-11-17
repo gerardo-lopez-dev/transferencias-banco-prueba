@@ -1,0 +1,1 @@
+org.springframework.context.ApplicationListener=py.bancoprueba.banca.compartido.configuracion.VerificadorDeConfiguracion
