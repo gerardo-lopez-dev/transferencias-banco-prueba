@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts && node scripts/prepend-header.mjs src/api/schema.d.ts"
+    "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts && node scripts/prepend-header.mjs src/api/schema.d.ts",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.7",
