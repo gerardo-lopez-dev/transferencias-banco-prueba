@@ -5,6 +5,11 @@ spring:
     username: ${DB_USER}
     password: ${DB_PASSWORD}
 
+banking:
+  flyway:
+    # No seed data in production.
+    seed-enabled: false
+
 server:
   # The port is assigned by the platform (factor 11, Hoffman: «Port Binding»).
   port: ${SERVER_PORT}

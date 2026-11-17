@@ -11,3 +11,12 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+
+# Swagger UI shows the static contract (API first, ADR-018), not one generated from the code.
+springdoc:
+  api-docs:
+    # Swagger UI needs springdoc's core enabled, even though it displays the static file.
+    enabled: true
+  swagger-ui:
+    enabled: true
+    url: /openapi.yaml

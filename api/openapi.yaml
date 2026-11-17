@@ -1,0 +1,246 @@
+openapi: 3.1.0
+info:
+  title: Banco Prueba - Transfers API
+  version: 1.0.0
+  description: Contract of the transfers module (API first, ADR-018).
+servers:
+  - url: /
+paths:
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Authenticate a user and obtain an access token
+      tags: [Authentication]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/accounts:
+    get:
+      operationId: listAccounts
+      summary: List the accounts of the authenticated customer
+      tags: [Accounts]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Accounts of the authenticated customer
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/accounts/{id}:
+    get:
+      operationId: getAccount
+      summary: Get one account of the authenticated customer
+      tags: [Accounts]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: The account
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Request correlation id. Ignored and regenerated if it does not match the pattern.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9-]{1,64}$'
+  headers:
+    CorrelationId:
+      description: Correlation id of the request (echoed or generated).
+      required: true
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9-]{1,64}$'
+  responses:
+    BadRequest:
+      description: Invalid request
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Missing, invalid or expired credentials
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Not allowed to perform this operation
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Resource not found (also returned for resources owned by another customer)
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InternalError:
+      description: Unexpected error
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 50
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+    LoginResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          const: Bearer
+        expiresIn:
+          type: integer
+          description: Token lifetime in seconds.
+    Account:
+      type: object
+      required: [id, maskedNumber, currency, balance, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        maskedNumber:
+          type: string
+          pattern: '^\*{4}\d{4}$'
+          examples: ['****1234']
+        currency:
+          type: string
+          enum: [PYG, USD]
+        balance:
+          type: string
+          description: Decimal amount as text (never a JSON number).
+          pattern: '^\d+(\.\d{2})?$'
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+    Problem:
+      type: object
+      description: Problem Details (RFC 9457) with stable business code and correlation id.
+      required: [type, title, status, detail, code, correlationId]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          description: Stable machine-readable code.
+          examples: [INVALID_REQUEST, INVALID_CREDENTIALS, UNAUTHORIZED, FORBIDDEN, ACCOUNT_NOT_FOUND, INTERNAL_ERROR]
+        correlationId:
+          type: string
+        errors:
+          type: array
+          description: Field errors (validation failures only).
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string

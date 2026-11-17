@@ -9,9 +9,29 @@ spring:
       ddl-auto: validate
     # No lazy queries outside the use case's transaction.
     open-in-view: false
+  flyway:
+    # Spring Boot's single-Flyway autoconfiguration is off: each module migrates itself (ADR-021),
+    # see ModuleMigrationsConfig.
+    enabled: false
   lifecycle:
     timeout-per-shutdown-phase: 20s
+
+banking:
+  flyway:
+    # Dependency order, not alphabetical: authentication -> accounts -> audit -> transfers -> claims.
+    # Each module has its own SQL Server schema, history table and db/<module>/{migration,seed} folder.
+    modules:
+      - authentication
+    # Fictitious seed data runs everywhere except prod (ADR-017).
+    seed-enabled: true
 
 server:
   # Finishes in-flight requests before shutting down (factor 7). Each profile defines the port.
   shutdown: graceful
+
+# springdoc is off everywhere; only the local profile turns on Swagger UI (nothing is exposed in prod).
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
