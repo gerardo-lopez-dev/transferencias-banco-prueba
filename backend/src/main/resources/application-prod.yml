@@ -1,0 +1,10 @@
+# Producción: sin valores por defecto. Si falta una variable, la app no arranca.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+server:
+  # El puerto lo asigna la plataforma (factor 11, Hoffman: «Port Binding»).
+  port: ${SERVER_PORT}

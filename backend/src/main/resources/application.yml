@@ -1,0 +1,17 @@
+# Configuración común a todos los entornos. Los valores que cambian por entorno
+# llegan por variable de entorno (CONSTITUTION §V-ter, ADR-013).
+spring:
+  application:
+    name: banca
+  jpa:
+    hibernate:
+      # El esquema lo define Flyway; Hibernate solo valida que las entidades coincidan con las tablas.
+      ddl-auto: validate
+    # Sin consultas perezosas fuera de la transacción del caso de uso.
+    open-in-view: false
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  # Termina las peticiones en curso antes de apagarse (factor 7). El puerto lo define cada perfil.
+  shutdown: graceful
