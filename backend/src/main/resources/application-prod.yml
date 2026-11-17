@@ -1,5 +1,8 @@
 # Production: no default values. If a variable is missing, the app does not start.
 spring:
+  flyway:
+    # No seed data in production.
+    locations: classpath:db/migration
   datasource:
     url: ${DB_URL}
     username: ${DB_USER}

@@ -139,10 +139,6 @@
 				<directory>src/main/resources</directory>
 			</resource>
 			<resource>
-				<directory>../db/migration</directory>
-				<targetPath>db/migration</targetPath>
-			</resource>
-			<resource>
 				<directory>../api</directory>
 				<includes>
 					<include>openapi.yaml</include>

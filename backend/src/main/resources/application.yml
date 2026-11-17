@@ -9,6 +9,9 @@ spring:
       ddl-auto: validate
     # No lazy queries outside the use case's transaction.
     open-in-view: false
+  flyway:
+    # Schema migrations run everywhere; fictitious seed data (db/seed) too, except in prod (ADR-017).
+    locations: classpath:db/migration,classpath:db/seed
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
