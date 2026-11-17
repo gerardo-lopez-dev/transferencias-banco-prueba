@@ -1,1 +1,2 @@
 org.springframework.context.ApplicationListener=py.bancoprueba.banking.shared.config.RequiredEnvironmentVariablesValidator
+org.springframework.boot.sql.init.dependency.DatabaseInitializerDetector=py.bancoprueba.banking.shared.config.ModuleMigrationsInitializerDetector

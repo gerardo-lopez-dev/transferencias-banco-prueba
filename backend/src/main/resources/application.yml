@@ -10,10 +10,20 @@ spring:
     # No lazy queries outside the use case's transaction.
     open-in-view: false
   flyway:
-    # Schema migrations run everywhere; fictitious seed data (db/seed) too, except in prod (ADR-017).
-    locations: classpath:db/migration,classpath:db/seed
+    # Spring Boot's single-Flyway autoconfiguration is off: each module migrates itself (ADR-021),
+    # see ModuleMigrationsConfig.
+    enabled: false
   lifecycle:
     timeout-per-shutdown-phase: 20s
+
+banking:
+  flyway:
+    # Dependency order, not alphabetical: authentication -> accounts -> audit -> transfers -> claims.
+    # Each module has its own SQL Server schema, history table and db/<module>/{migration,seed} folder.
+    modules:
+      - authentication
+    # Fictitious seed data runs everywhere except prod (ADR-017).
+    seed-enabled: true
 
 server:
   # Finishes in-flight requests before shutting down (factor 7). Each profile defines the port.

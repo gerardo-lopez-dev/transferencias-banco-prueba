@@ -30,24 +30,24 @@ class SeedDataTest {
 
 	@Test
 	void seedsThreeUsersWithTheirRoles() {
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tbq_users", Integer.class)).isEqualTo(3);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM authentication.tbq_users", Integer.class)).isEqualTo(3);
 
 		for (String username : new String[] { "cliente1", "cliente2" }) {
 			Map<String, Object> row = jdbc.queryForMap(
-					"SELECT role, customer_id FROM tbq_users WHERE username = ?", username);
+					"SELECT role, customer_id FROM authentication.tbq_users WHERE username = ?", username);
 			assertThat(row.get("role")).isEqualTo("CLIENTE");
 			assertThat(row.get("customer_id")).isNotNull();
 		}
 
 		Map<String, Object> operator = jdbc.queryForMap(
-				"SELECT role, customer_id FROM tbq_users WHERE username = ?", "operador1");
+				"SELECT role, customer_id FROM authentication.tbq_users WHERE username = ?", "operador1");
 		assertThat(operator.get("role")).isEqualTo("OPERADOR");
 		assertThat(operator.get("customer_id")).isNull();
 	}
 
 	@Test
 	void storesOnlyArgon2idHashes() {
-		for (Map<String, Object> row : jdbc.queryForList("SELECT username, password_hash FROM tbq_users")) {
+		for (Map<String, Object> row : jdbc.queryForList("SELECT username, password_hash FROM authentication.tbq_users")) {
 			String hash = (String) row.get("password_hash");
 			assertThat(hash).startsWith(HASH_PREFIX);
 			PASSWORDS.values().forEach(password -> assertThat(hash).doesNotContain(password));
@@ -59,7 +59,7 @@ class SeedDataTest {
 		Argon2PasswordEncoder encoder = new Argon2PasswordEncoder(16, 32, 1, 19456, 2);
 		PASSWORDS.forEach((username, password) -> {
 			String stored = jdbc.queryForObject(
-					"SELECT password_hash FROM tbq_users WHERE username = ?", String.class, username);
+					"SELECT password_hash FROM authentication.tbq_users WHERE username = ?", String.class, username);
 			assertThat(stored).startsWith("{argon2}");
 			assertThat(encoder.matches(password, stored.substring("{argon2}".length()))).isTrue();
 		});
@@ -68,7 +68,7 @@ class SeedDataTest {
 	@Test
 	void rejectsClienteWithoutCustomer() {
 		assertThatThrownBy(() -> jdbc.update(
-				"INSERT INTO tbq_users (id, username, password_hash, role, customer_id) VALUES (?, ?, ?, 'CLIENTE', NULL)",
+				"INSERT INTO authentication.tbq_users (id, username, password_hash, role, customer_id) VALUES (?, ?, ?, 'CLIENTE', NULL)",
 				UUID.randomUUID().toString(), "orphan", "{argon2}x"))
 				.isInstanceOf(DataIntegrityViolationException.class);
 	}
