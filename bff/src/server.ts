@@ -10,3 +10,17 @@ try {
   app.log.error(err);
   process.exit(1);
 }
+
+// Graceful shutdown (factor 7): stop accepting connections and finish in-flight requests.
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, () => {
+    app.log.info({ signal }, 'shutting down');
+    app.close().then(
+      () => process.exit(0),
+      (err: unknown) => {
+        app.log.error(err);
+        process.exit(1);
+      },
+    );
+  });
+}
