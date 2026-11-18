@@ -159,6 +159,28 @@ code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/accoun
 check "A2. cliente1 GET a cliente2 account returns 404" 404 "$code"
 contains "A2. problem code ACCOUNT_NOT_FOUND" ACCOUNT_NOT_FOUND "$(cat "$tmp/body")"
 
+# 4c. Ledger entries: cliente1 PYG account has 35 seeded entries (accounts seed V4)
+echo "== Entries"
+own_id="cccccccc-0000-0000-0000-000000000001"
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/accounts/$own_id/entries?size=10")"
+body="$(cat "$tmp/body")"
+check "E1. cliente1 GET entries returns 200" 200 "$code"
+check "E1. size=10 returns 10 items" 10 "$(grep -o '"occurredAt"' <<<"$body" | wc -l | tr -d '[:space:]')"
+pages="$(grep -o '"totalPages":[0-9]*' <<<"$body" | cut -d: -f2)"
+if [[ "$pages" =~ ^[0-9]+$ ]] && ((pages >= 3)); then pass "E1. totalPages >= 3 ($pages)"; else fail "E1. totalPages >= 3 (got '$pages')"; fi
+# ISO-8601 UTC instants sort lexicographically, so a string comparison checks the order.
+mapfile -t instants < <(grep -o '"occurredAt":"[^"]*"' <<<"$body" | cut -d'"' -f4)
+if [[ "${instants[0]:-}" > "${instants[1]:-}" || "${instants[0]:-}" == "${instants[1]:-}" ]]; then pass "E1. entries are ordered most recent first"; else fail "E1. entries are not in descending order"; fi
+for full in 1000001234 1000005678; do
+	if grep -qF -- "$full" <<<"$body"; then fail "E1. body must not expose the full account number $full"; else pass "E1. body has no full account number $full"; fi
+done
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/accounts/$foreign_id/entries")"
+check "E2. cliente1 GET entries of a cliente2 account returns 404" 404 "$code"
+contains "E2. problem code ACCOUNT_NOT_FOUND" ACCOUNT_NOT_FOUND "$(cat "$tmp/body")"
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/accounts/$own_id/entries?from=2026-11-18&to=2026-11-01")"
+check "E3. from after to returns 400" 400 "$code"
+contains "E3. problem code INVALID_REQUEST" INVALID_REQUEST "$(cat "$tmp/body")"
+
 # 5. Logout
 code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$jar_c" -c "$jar_c" "$bff/bff/session")"
 check "5. DELETE /bff/session returns 204" 204 "$code"
