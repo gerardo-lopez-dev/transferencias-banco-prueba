@@ -56,6 +56,7 @@ class TokenRejectionTest {
 			.audience(List.of(JwtClaims.AUDIENCE))
 			.subject("aaaaaaaa-0000-0000-0000-000000000001")
 			.claim(JwtClaims.ROLE, "CLIENTE")
+			.claim(JwtClaims.CUSTOMER_ID, "11111111-1111-1111-1111-111111111111")
 			.issuedAt(now)
 			.expiresAt(now.plusSeconds(300));
 	}
@@ -88,7 +89,7 @@ class TokenRejectionTest {
 
 	@Test
 	void validTokenPassesSecurity() throws Exception {
-		call("Bearer " + sign(encoder, validClaims().build())).andExpect(status().isNotFound());
+		call("Bearer " + sign(encoder, validClaims().build())).andExpect(status().isOk());
 	}
 
 	@Test

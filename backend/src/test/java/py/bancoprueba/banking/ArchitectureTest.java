@@ -63,7 +63,8 @@ class ArchitectureTest {
 			.matching("py.bancoprueba.banking.(*).framework..")
 			.should().notDependOnEachOther()
 			.ignoreDependency(
-					resideInAnyPackage("py.bancoprueba.banking.authentication..", "py.bancoprueba.banking.audit.."),
+					resideInAnyPackage("py.bancoprueba.banking.authentication..", "py.bancoprueba.banking.accounts..",
+							"py.bancoprueba.banking.audit.."),
 					resideInAPackage("py.bancoprueba.banking.shared.."))
 			.allowEmptyShould(true)
 			.because("a module must not use the framework hexagon of another module (shared code is the exception)");
@@ -73,6 +74,16 @@ class ArchitectureTest {
 			.that().resideInAPackage("py.bancoprueba.banking.authentication..")
 			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.application.ports..")
 			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.framework..")
+			.allowEmptyShould(true)
+			.because("a module talks to another one only through its application.usecases interfaces");
+
+	@ArchTest
+	static final ArchRule accounts_only_uses_audit_use_cases = noClasses()
+			.that().resideInAPackage("py.bancoprueba.banking.accounts..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.application.ports..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.framework..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.authentication.application.ports..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.authentication.framework..")
 			.allowEmptyShould(true)
 			.because("a module talks to another one only through its application.usecases interfaces");
 

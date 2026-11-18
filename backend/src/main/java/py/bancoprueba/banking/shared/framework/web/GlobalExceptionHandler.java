@@ -20,6 +20,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 import jakarta.servlet.http.HttpServletRequest;
+import py.bancoprueba.banking.accounts.domain.exception.AccountNotFoundException;
 import py.bancoprueba.banking.authentication.domain.exception.InvalidCredentialsException;
 
 /**
@@ -64,6 +65,12 @@ public class GlobalExceptionHandler {
 	ResponseEntity<ProblemDetail> handleInvalidCredentials(HttpServletRequest request) {
 		return respond(Problems.of(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Credenciales inválidas",
 				"Usuario o contraseña inválidos.", request));
+	}
+
+	@ExceptionHandler(AccountNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleAccountNotFound(HttpServletRequest request) {
+		return respond(Problems.of(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Cuenta no encontrada",
+				"No encontramos la cuenta solicitada.", request));
 	}
 
 	@ExceptionHandler(Exception.class)
