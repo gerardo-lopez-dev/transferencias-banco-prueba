@@ -93,6 +93,21 @@ class CustomerAccountsInputPortsTest {
 			return all.stream().filter(a -> a.id().equals(accountId)).findFirst();
 		}
 
+		@Override
+		public Optional<Account> findByNumber(AccountNumber number) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public List<Account> lockInOrder(List<UUID> idsInLockOrder) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public void updateBalance(Account account) {
+			throw new UnsupportedOperationException();
+		}
+
 	}
 
 	private static final class FakeAudit implements AccountAccessAuditPort {

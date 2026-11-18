@@ -27,7 +27,8 @@ public final class LedgerEntryMapper {
 				: counterparties.get(data.getCounterpartyAccountId());
 		return new LedgerEntry(data.getId(), data.getAccountId(), EntryType.valueOf(data.getType()),
 				new Money(data.getAmount(), currency), new Money(data.getBalanceAfter(), currency),
-				data.getDescription(), counterparty, data.getOccurredAt().toInstant(ZoneOffset.UTC));
+				data.getDescription(), counterparty, data.getCounterpartyAccountId(), data.getTransferId(),
+				data.getOccurredAt().toInstant(ZoneOffset.UTC));
 	}
 
 }

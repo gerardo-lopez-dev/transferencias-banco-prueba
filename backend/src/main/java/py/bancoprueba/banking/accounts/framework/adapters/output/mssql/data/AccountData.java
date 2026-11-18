@@ -13,7 +13,7 @@ import jakarta.persistence.Table;
 
 /**
  * Row of {@code accounts.tbq_accounts}. The {@code version} (ROWVERSION) column is deliberately not
- * mapped: this RFC only reads, and the optimistic control arrives with the transfers (EP-05).
+ * mapped: concurrent writers are serialized with a pessimistic row lock (D7), not with optimistic control.
  */
 @Entity
 @Table(schema = "accounts", name = "tbq_accounts")
@@ -63,6 +63,10 @@ public class AccountData {
 
 	public String getStatus() {
 		return status;
+	}
+
+	public void setBalance(BigDecimal balance) {
+		this.balance = balance;
 	}
 
 }

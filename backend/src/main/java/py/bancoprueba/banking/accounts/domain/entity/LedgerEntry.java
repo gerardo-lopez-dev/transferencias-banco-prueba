@@ -15,10 +15,19 @@ import py.bancoprueba.banking.accounts.domain.vo.Money;
  *
  * @param amount             always greater than zero; {@code type} says the direction
  * @param balanceAfter       balance of the account right after this entry, in the same currency
- * @param counterpartyNumber the other account of a transfer, or {@code null} when there is none (a deposit)
+ * @param counterpartyNumber    the other account of a transfer, or {@code null} when there is none (a deposit)
+ * @param counterpartyAccountId id of that account, or {@code null} (needed to write the entry)
+ * @param transferId            the transfer that caused the entry, or {@code null} (no foreign key, ADR-029)
  */
 public record LedgerEntry(UUID id, UUID accountId, EntryType type, Money amount, Money balanceAfter,
-		String description, AccountNumber counterpartyNumber, Instant occurredAt) {
+		String description, AccountNumber counterpartyNumber, UUID counterpartyAccountId, UUID transferId,
+		Instant occurredAt) {
+
+	/** An entry that is not linked to a transfer and knows its counterpart only by number (what the queries need). */
+	public LedgerEntry(UUID id, UUID accountId, EntryType type, Money amount, Money balanceAfter,
+			String description, AccountNumber counterpartyNumber, Instant occurredAt) {
+		this(id, accountId, type, amount, balanceAfter, description, counterpartyNumber, null, null, occurredAt);
+	}
 
 	public LedgerEntry {
 		Objects.requireNonNull(id, "id");

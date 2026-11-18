@@ -17,6 +17,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
+import jakarta.persistence.EntityManager;
+
 import py.bancoprueba.banking.accounts.application.ports.output.LedgerEntryOutputPort;
 import py.bancoprueba.banking.accounts.domain.entity.LedgerEntry;
 import py.bancoprueba.banking.accounts.domain.vo.AccountNumber;
@@ -43,9 +45,21 @@ class LedgerEntryMssqlAdapter implements LedgerEntryOutputPort {
 
 	private final AccountRepository accounts;
 
-	LedgerEntryMssqlAdapter(LedgerEntryRepository entries, AccountRepository accounts) {
+	private final EntityManager entityManager;
+
+	LedgerEntryMssqlAdapter(LedgerEntryRepository entries, AccountRepository accounts, EntityManager entityManager) {
 		this.entries = entries;
 		this.accounts = accounts;
+		this.entityManager = entityManager;
+	}
+
+	@Override
+	public void append(LedgerEntry entry) {
+		// persist, not save: the id is assigned by us, and save() would run a SELECT first to decide insert or merge.
+		entityManager.persist(new LedgerEntryData(entry.id(), entry.accountId(), entry.type().name(),
+				entry.amount().amount(), entry.balanceAfter().amount(), entry.description(),
+				entry.counterpartyAccountId(), entry.transferId(), utc(entry.occurredAt(), MIN)));
+		entityManager.flush();
 	}
 
 	@Override

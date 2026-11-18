@@ -14,8 +14,7 @@ import jakarta.persistence.Table;
 
 /**
  * Row of {@code accounts.tbq_ledger_entries}. {@link Immutable}: Hibernate never issues an UPDATE for it, and
- * the table also rejects UPDATE and DELETE with a trigger. This RFC only reads; the entries are written with
- * the transfers (EP-05).
+ * the table also rejects UPDATE and DELETE with a trigger. Entries are only inserted.
  */
 @Entity
 @Immutable
@@ -44,11 +43,28 @@ public class LedgerEntryData {
 	@Column(name = "counterparty_account_id")
 	private UUID counterpartyAccountId;
 
+	/** The transfer that caused the entry. No foreign key: {@code tbq_transfers} lives in a later module (ADR-029). */
+	@Column(name = "transfer_id")
+	private UUID transferId;
+
 	/** UTC wall-clock time, matching the DATETIME2 column. */
 	@Column(name = "occurred_at", nullable = false)
 	private LocalDateTime occurredAt;
 
 	protected LedgerEntryData() {
+	}
+
+	public LedgerEntryData(UUID id, UUID accountId, String type, BigDecimal amount, BigDecimal balanceAfter,
+			String description, UUID counterpartyAccountId, UUID transferId, LocalDateTime occurredAt) {
+		this.id = id;
+		this.accountId = accountId;
+		this.type = type;
+		this.amount = amount;
+		this.balanceAfter = balanceAfter;
+		this.description = description;
+		this.counterpartyAccountId = counterpartyAccountId;
+		this.transferId = transferId;
+		this.occurredAt = occurredAt;
 	}
 
 	public UUID getId() {
@@ -77,6 +93,10 @@ public class LedgerEntryData {
 
 	public UUID getCounterpartyAccountId() {
 		return counterpartyAccountId;
+	}
+
+	public UUID getTransferId() {
+		return transferId;
 	}
 
 	public LocalDateTime getOccurredAt() {

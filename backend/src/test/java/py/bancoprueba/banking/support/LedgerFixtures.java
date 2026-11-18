@@ -29,6 +29,18 @@ public final class LedgerFixtures {
 		return id;
 	}
 
+	/** A new ACTIVE account with the given balance (a test-only shortcut: no ledger entry explains it). */
+	public UUID accountWithBalance(UUID customerId, String currency, String balance) {
+		UUID id = account(customerId, currency);
+		jdbc.update("UPDATE accounts.tbq_accounts SET balance = ? WHERE id = ?", new BigDecimal(balance), id.toString());
+		return id;
+	}
+
+	public BigDecimal balance(UUID accountId) {
+		return jdbc.queryForObject("SELECT balance FROM accounts.tbq_accounts WHERE id = ?", BigDecimal.class,
+				accountId.toString());
+	}
+
 	public UUID entry(UUID accountId, String type, String amount, String balanceAfter, String description,
 			UUID counterpartyId, LocalDateTime occurredAtUtc) {
 		return entry(UUID.randomUUID(), accountId, type, amount, balanceAfter, description, counterpartyId,
