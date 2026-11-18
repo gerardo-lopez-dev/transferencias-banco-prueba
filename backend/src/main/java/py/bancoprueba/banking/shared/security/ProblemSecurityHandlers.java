@@ -19,8 +19,8 @@ import org.springframework.stereotype.Component;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import py.bancoprueba.banking.audit.application.RecordAuditEvent;
-import py.bancoprueba.banking.audit.domain.AuditAction;
+import py.bancoprueba.banking.audit.application.usecases.RecordAuditEventUseCase;
+import py.bancoprueba.banking.audit.domain.vo.AuditAction;
 import py.bancoprueba.banking.shared.web.Problems;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,9 +34,9 @@ public class ProblemSecurityHandlers implements AuthenticationEntryPoint, Access
 
 	private final JsonMapper jsonMapper;
 
-	private final RecordAuditEvent audit;
+	private final RecordAuditEventUseCase audit;
 
-	ProblemSecurityHandlers(JsonMapper jsonMapper, RecordAuditEvent audit) {
+	ProblemSecurityHandlers(JsonMapper jsonMapper, RecordAuditEventUseCase audit) {
 		this.jsonMapper = jsonMapper;
 		this.audit = audit;
 	}

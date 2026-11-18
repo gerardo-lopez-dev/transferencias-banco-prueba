@@ -1,10 +1,12 @@
-package py.bancoprueba.banking.audit.domain;
+package py.bancoprueba.banking.audit.domain.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
+
+import py.bancoprueba.banking.audit.domain.vo.AuditAction;
 
 class AuditEventTest {
 

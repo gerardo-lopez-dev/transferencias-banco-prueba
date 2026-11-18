@@ -1,7 +1,9 @@
-package py.bancoprueba.banking.audit.domain;
+package py.bancoprueba.banking.audit.domain.entity;
 
 import java.time.Instant;
 import java.util.Objects;
+
+import py.bancoprueba.banking.audit.domain.vo.AuditAction;
 
 /**
  * An immutable audit fact. Fields are typed and there is no free-form map, so a secret (password,

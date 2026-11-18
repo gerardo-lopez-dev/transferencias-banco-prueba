@@ -1,4 +1,4 @@
-package py.bancoprueba.banking.audit.application;
+package py.bancoprueba.banking.audit.application.ports.input;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,16 +19,17 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import py.bancoprueba.banking.TestcontainersConfiguration;
-import py.bancoprueba.banking.audit.domain.AuditAction;
+import py.bancoprueba.banking.audit.application.usecases.RecordAuditEventUseCase;
+import py.bancoprueba.banking.audit.domain.vo.AuditAction;
 import py.bancoprueba.banking.shared.web.CorrelationId;
 import py.bancoprueba.banking.shared.web.RequestContext;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
-class RecordAuditEventTest {
+class RecordAuditEventInputPortTest {
 
 	@Autowired
-	private RecordAuditEvent recordAuditEvent;
+	private RecordAuditEventUseCase recordAuditEvent;
 
 	@Autowired
 	private JdbcTemplate jdbc;

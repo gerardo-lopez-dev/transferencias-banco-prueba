@@ -1,4 +1,4 @@
-package py.bancoprueba.banking.audit.domain;
+package py.bancoprueba.banking.audit.domain.vo;
 
 /** What happened. New actions are added as new modules start auditing their operations. */
 public enum AuditAction {

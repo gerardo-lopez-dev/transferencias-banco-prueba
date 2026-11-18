@@ -6,8 +6,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import py.bancoprueba.banking.audit.application.RecordAuditEvent;
-import py.bancoprueba.banking.audit.domain.AuditAction;
+import py.bancoprueba.banking.audit.application.usecases.RecordAuditEventUseCase;
+import py.bancoprueba.banking.audit.domain.vo.AuditAction;
 import py.bancoprueba.banking.authentication.application.ports.output.PasswordVerifierOutputPort;
 import py.bancoprueba.banking.authentication.application.ports.output.TokenIssuerOutputPort;
 import py.bancoprueba.banking.authentication.application.ports.output.UserOutputPort;
@@ -34,13 +34,13 @@ public class LogInInputPort implements LogInUseCase {
 
 	private final TokenIssuerOutputPort tokenIssuer;
 
-	private final RecordAuditEvent audit;
+	private final RecordAuditEventUseCase audit;
 
 	/** Same algorithm and parameters as the real hashes, computed once. */
 	private final String dummyHash;
 
 	public LogInInputPort(UserOutputPort users, PasswordVerifierOutputPort passwordVerifier,
-			TokenIssuerOutputPort tokenIssuer, RecordAuditEvent audit) {
+			TokenIssuerOutputPort tokenIssuer, RecordAuditEventUseCase audit) {
 		this.users = users;
 		this.passwordVerifier = passwordVerifier;
 		this.tokenIssuer = tokenIssuer;

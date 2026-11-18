@@ -1,4 +1,4 @@
-package py.bancoprueba.banking.audit.adapters.persistence;
+package py.bancoprueba.banking.audit.framework.adapters.output.mssql.data;
 
 import java.time.LocalDateTime;
 
@@ -14,7 +14,7 @@ import jakarta.persistence.Table;
 /** Insert-only: no setters, and the table rejects UPDATE and DELETE anyway. */
 @Entity
 @Table(schema = "audit", name = "tbq_audit_log")
-class AuditLogJpaEntity {
+public class AuditLogData {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -56,10 +56,10 @@ class AuditLogJpaEntity {
 	@Column(length = 500)
 	private String detail;
 
-	protected AuditLogJpaEntity() {
+	protected AuditLogData() {
 	}
 
-	AuditLogJpaEntity(LocalDateTime occurredAt, String actor, String role, String action, String resource,
+	public AuditLogData(LocalDateTime occurredAt, String actor, String role, String action, String resource,
 			String result, String ip, String correlationId, String detail) {
 		this.occurredAt = occurredAt;
 		this.actor = actor;

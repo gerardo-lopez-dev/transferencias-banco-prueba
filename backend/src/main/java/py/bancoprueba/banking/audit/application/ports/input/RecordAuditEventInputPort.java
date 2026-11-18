@@ -1,4 +1,4 @@
-package py.bancoprueba.banking.audit.application;
+package py.bancoprueba.banking.audit.application.ports.input;
 
 import java.time.Clock;
 
@@ -8,9 +8,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import py.bancoprueba.banking.audit.domain.AuditAction;
-import py.bancoprueba.banking.audit.domain.AuditEvent;
-import py.bancoprueba.banking.audit.domain.AuditLog;
+import py.bancoprueba.banking.audit.application.ports.output.AuditLogOutputPort;
+import py.bancoprueba.banking.audit.application.usecases.RecordAuditEventUseCase;
+import py.bancoprueba.banking.audit.domain.entity.AuditEvent;
+import py.bancoprueba.banking.audit.domain.vo.AuditAction;
 import py.bancoprueba.banking.shared.web.RequestContext;
 
 /**
@@ -18,26 +19,28 @@ import py.bancoprueba.banking.shared.web.RequestContext;
  * correlation id from the current request, so callers do not know HTTP.
  */
 @Service
-public class RecordAuditEvent {
+public class RecordAuditEventInputPort implements RecordAuditEventUseCase {
 
-	private static final Logger log = LoggerFactory.getLogger(RecordAuditEvent.class);
+	private static final Logger log = LoggerFactory.getLogger(RecordAuditEventInputPort.class);
 
-	private final AuditLog auditLog;
+	private final AuditLogOutputPort auditLog;
 
 	private final Clock clock;
 
-	public RecordAuditEvent(AuditLog auditLog, Clock clock) {
+	public RecordAuditEventInputPort(AuditLogOutputPort auditLog, Clock clock) {
 		this.auditLog = auditLog;
 		this.clock = clock;
 	}
 
 	/** Joins the caller's transaction: for successful business events, which commit or roll back with the operation. */
+	@Override
 	@Transactional(propagation = Propagation.REQUIRED)
 	public void record(AuditAction action, String actor, String role, String resource, String result) {
 		append(action, actor, role, resource, result);
 	}
 
 	/** Own transaction: for failures and denials, which must survive a rollback of the caller. */
+	@Override
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public void recordIndependently(AuditAction action, String actor, String role, String resource, String result) {
 		append(action, actor, role, resource, result);
