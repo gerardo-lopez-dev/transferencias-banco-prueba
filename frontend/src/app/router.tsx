@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AccountDetailPage } from '../features/accounts/AccountDetailPage'
 import { AccountsPage } from '../features/accounts/AccountsPage'
+import { ClaimAssistantPage } from '../features/claims/ClaimAssistantPage'
 import { MyTransfersPage } from '../features/transfers/MyTransfersPage'
 import { TransferDetailPage } from '../features/transfers/TransferDetailPage'
 import { TransferPage } from '../features/transfers/TransferPage'
@@ -26,6 +27,7 @@ export const routes: RouteObject[] = [
           { path: '/transferir', element: <TransferPage /> },
           { path: '/transferencias', element: <MyTransfersPage /> },
           { path: '/transferencias/:id', element: <TransferDetailPage /> },
+          { path: '/reclamos', element: <ClaimAssistantPage /> },
         ],
       },
     ],
