@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Light mode only (ADR-028): `dark:` utilities in the shadcn components never apply. */
+@custom-variant dark (&:is(.dark *));
+
+/* Palette taken from the exam PDF: primary #523178, secondary text #6b6880. */
+:root {
+  --radius: 0.5rem;
+  --background: #ffffff;
+  --foreground: #1f1a2b;
+  --card: #ffffff;
+  --card-foreground: #1f1a2b;
+  --popover: #ffffff;
+  --popover-foreground: #1f1a2b;
+  --primary: #523178;
+  --primary-foreground: #ffffff;
+  --secondary: #f1edf6;
+  --secondary-foreground: #523178;
+  --muted: #f6f4f9;
+  --muted-foreground: #6b6880;
+  --accent: #f1edf6;
+  --accent-foreground: #523178;
+  --destructive: #c62828;
+  --success: #2e7d32;
+  --success-foreground: #ffffff;
+  --border: #e3dfeb;
+  --input: #cfc9db;
+  --ring: #523178;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}

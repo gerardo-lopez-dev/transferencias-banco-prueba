@@ -1,4 +1,6 @@
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 
 // The browser only talks to the BFF (ADR-019): never to the Java backend.
@@ -9,7 +11,8 @@ export default defineConfig(({ mode }) => {
   const bffUrl = env.BFF_URL ?? 'http://localhost:3000'
 
   return {
-    plugins: [react()],
+    plugins: [react(), tailwindcss()],
+    resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
     server: {
       proxy: {
         '/api': { target: bffUrl, changeOrigin: false },

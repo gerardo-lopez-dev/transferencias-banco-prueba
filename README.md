@@ -4,7 +4,7 @@ Módulo web de transferencias para la banca digital de Banco Prueba S.A.
 
 | Componente | Tecnología | Carpeta |
 |---|---|---|
-| Frontend | React 19 + TypeScript + Vite + Mantine | `frontend/` |
+| Frontend | React 19 + TypeScript + Vite + shadcn/ui + Tailwind | `frontend/` |
 | BFF (*Backend for Frontend*) | Node.js + TypeScript + Fastify | `bff/` |
 | API | Java 21 + Spring Boot 4.1 (arquitectura hexagonal) | `backend/` |
 | Base de datos | SQL Server 2022 (Docker), migraciones Flyway por módulo | `backend/src/main/resources/db/` |
@@ -117,12 +117,16 @@ Navegador --cookie cifrada (HttpOnly, SameSite=Strict)--> BFF --JWT (Bearer)--> 
 ```
 El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guarda el token dentro de una cookie de sesión cifrada y lo adjunta a cada llamada `/api/*`. La API verifica el JWT y el rol, y registra cada evento (`LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `ACCESS_DENIED`) en `audit.tbq_audit_log`.
 
-## Usuarios de prueba (datos ficticios)
-| Usuario | Contraseña | Rol |
-|---|---|---|
-| `cliente1` | `Cliente1!2026` | CLIENTE |
-| `cliente2` | `Cliente2!2026` | CLIENTE |
-| `operador1` | `Operador1!2026` | OPERADOR |
+## Datos de prueba para probar en local (ficticios)
+Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.
+
+| Usuario | Contraseña | Rol | Qué ve al entrar |
+|---|---|---|---|
+| `cliente1` | `Cliente1!2026` | CLIENTE | Mis cuentas |
+| `cliente2` | `Cliente2!2026` | CLIENTE | Mis cuentas |
+| `operador1` | `Operador1!2026` | OPERADOR | Operaciones |
+
+> **Solo por ser una prueba técnica** la base se crea ya con usuarios y contraseñas conocidas, para que se pueda probar apenas se levanta. En un sistema real **no se cargarían datos en el primer arranque**: los usuarios se dan de alta por un proceso controlado, cada uno define su contraseña y nada de esto se publica en un README. Por eso los datos semilla están separados de las migraciones y **se desactivan en `prod`** (`banking.flyway.seed-enabled: false` en `application-prod.yml`, ADR-017).
 
 ## Pruebas
 ```bash

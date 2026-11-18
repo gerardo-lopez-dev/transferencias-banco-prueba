@@ -1,4 +1,4 @@
-import { notifications } from '@mantine/notifications'
+import { toast } from 'sonner'
 import type { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/client'
 import { clearSession } from '../features/authentication/useSession'
@@ -21,11 +21,7 @@ export function isSessionExpiry(error: unknown): boolean {
 export function handleSessionExpiry(queryClient: QueryClient, error: unknown): void {
   if (!isSessionExpiry(error)) return
   clearSession(queryClient)
-  notifications.show({
-    id: 'session-expired',
-    color: 'yellow',
-    message: 'Tu sesión expiró. Volvé a ingresar.',
-  })
+  toast.warning('Tu sesión expiró. Volvé a ingresar.', { id: 'session-expired' })
   if (navigateTo) void navigateTo('/login')
   else window.location.assign('/login')
 }

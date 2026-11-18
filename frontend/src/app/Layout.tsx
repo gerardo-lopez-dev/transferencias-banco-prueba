@@ -1,6 +1,7 @@
-import { AppShell, Button, Container, Group, Text, Title } from '@mantine/core'
-import { notifications } from '@mantine/notifications'
+import { Landmark, Loader2 } from 'lucide-react'
 import { Outlet, useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { useLogout } from '../features/authentication/useLogout'
 import { useSession } from '../features/authentication/useSession'
 import { messageFor } from '../shared/errors'
@@ -16,40 +17,42 @@ export function Layout() {
         void navigate('/login', { replace: true })
       },
       onError: (error) => {
-        notifications.show({ color: 'red', message: messageFor(error) })
+        toast.error(messageFor(error))
       },
     })
   }
 
   return (
-    <AppShell header={{ height: 60 }} padding="md">
-      <AppShell.Header p="md">
-        <Group justify="space-between" wrap="nowrap">
-          <Title order={3}>Banco Prueba</Title>
+    <div className="min-h-screen bg-muted/40">
+      <header className="border-b bg-background">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
+          <div className="flex items-center gap-2 text-primary">
+            <Landmark className="size-5" aria-hidden="true" />
+            <span className="text-lg font-semibold">Banco Prueba</span>
+          </div>
           {session && (
-            <Group gap="sm" wrap="nowrap">
-              <Text>{session.username}</Text>
-              <Button variant="default" size="xs" onClick={onLogout} loading={logout.isPending}>
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-muted-foreground">{session.username}</span>
+              <Button variant="outline" size="sm" onClick={onLogout} disabled={logout.isPending}>
+                {logout.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
                 Cerrar sesión
               </Button>
-            </Group>
+            </div>
           )}
-        </Group>
-      </AppShell.Header>
-      <AppShell.Main>
-        <Container>
-          <Outlet />
-        </Container>
-      </AppShell.Main>
-    </AppShell>
+        </div>
+      </header>
+      <main className="mx-auto max-w-5xl px-4 py-8">
+        <Outlet />
+      </main>
+    </div>
   )
 }
 
 export function NotFound() {
   return (
-    <Container py="xl">
-      <Title order={2}>Página no encontrada</Title>
-      <Text>La página que buscás no existe.</Text>
-    </Container>
+    <div className="mx-auto max-w-5xl px-4 py-12">
+      <h1 className="text-2xl font-semibold text-primary">Página no encontrada</h1>
+      <p className="mt-2 text-muted-foreground">La página que buscás no existe.</p>
+    </div>
   )
 }
