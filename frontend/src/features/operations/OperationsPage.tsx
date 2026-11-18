@@ -1,6 +1,4 @@
-import { Title } from '@mantine/core'
-
 /** Placeholder until the operator screens land. */
 export function OperationsPage() {
-  return <Title order={2}>Operaciones</Title>
+  return <h2 className="text-2xl font-semibold text-primary">Operaciones</h2>
 }

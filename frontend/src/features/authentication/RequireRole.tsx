@@ -1,7 +1,8 @@
-import { Alert, Center, Loader } from '@mantine/core'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Navigate, Outlet } from 'react-router'
 import { messageFor } from '../../shared/errors'
 import type { Role } from './api'
+import { FullScreenSpinner } from './Spinner'
 import { homePathFor } from './roles'
 import { useSession } from './useSession'
 
@@ -13,14 +14,14 @@ import { useSession } from './useSession'
 export function RequireRole({ role }: { role: Role }) {
   const { data: session, isPending, isError, error } = useSession()
 
-  if (isPending) {
+  if (isPending) return <FullScreenSpinner />
+  if (isError) {
     return (
-      <Center h="100vh">
-        <Loader aria-label="Cargando" />
-      </Center>
+      <Alert variant="destructive" className="m-4 w-auto">
+        <AlertDescription>{messageFor(error)}</AlertDescription>
+      </Alert>
     )
   }
-  if (isError) return <Alert color="red" m="md">{messageFor(error)}</Alert>
   if (!session) return <Navigate to="/login" replace />
   if (session.role !== role) return <Navigate to={homePathFor(session.role)} replace />
   return <Outlet />

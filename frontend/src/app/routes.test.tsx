@@ -1,8 +1,8 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { notifications } from '@mantine/notifications'
 import { useQuery } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { afterEach, describe, expect, it } from 'vitest'
 import { api } from '../api/client'
 import { LoginPage } from '../features/authentication/LoginPage'
@@ -18,7 +18,7 @@ import { renderApp } from '../test/renderApp'
 import { server } from '../test/server'
 import { routes } from './router'
 
-afterEach(() => notifications.clean())
+afterEach(() => toast.dismiss())
 
 describe('role routes', () => {
   it('sends a visitor without a session from /cuentas to /login', async () => {

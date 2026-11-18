@@ -1,8 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Alert, Button, Container, Paper, PasswordInput, Stack, TextInput, Title } from '@mantine/core'
+import { Landmark, Loader2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { messageFor } from '../../shared/errors'
 import { homePathFor } from './roles'
 import { useLogin } from './useLogin'
@@ -40,34 +45,52 @@ export function LoginPage() {
   }
 
   return (
-    <Container size="xs" py="xl">
-      <Paper withBorder shadow="sm" p="lg" radius="md">
-        <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate>
-          <Stack>
-            <Title order={2}>Ingresar</Title>
-            {login.isError && (
-              <Alert color="red" role="alert">
-                {messageFor(login.error)}
-              </Alert>
-            )}
-            <TextInput
-              label="Usuario"
-              autoComplete="username"
-              error={errors.username?.message}
-              {...register('username')}
-            />
-            <PasswordInput
-              label="Contraseña"
-              autoComplete="current-password"
-              error={errors.password?.message}
-              {...register('password')}
-            />
-            <Button type="submit" loading={login.isPending} disabled={login.isPending}>
-              Ingresar
-            </Button>
-          </Stack>
-        </form>
-      </Paper>
-    </Container>
+    <div className="flex min-h-screen items-center justify-center bg-secondary px-4 py-12">
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <div className="flex items-center gap-2 text-primary">
+            <Landmark className="size-5" aria-hidden="true" />
+            <span className="font-semibold">Banco Prueba</span>
+          </div>
+          <h2 className="text-2xl leading-none font-semibold">Ingresar</h2>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate>
+            <FieldGroup>
+              {login.isError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{messageFor(login.error)}</AlertDescription>
+                </Alert>
+              )}
+              <Field data-invalid={errors.username ? true : undefined}>
+                <FieldLabel htmlFor="username">Usuario</FieldLabel>
+                <Input
+                  id="username"
+                  autoComplete="username"
+                  aria-invalid={errors.username ? true : undefined}
+                  {...register('username')}
+                />
+                <FieldError errors={[errors.username]} />
+              </Field>
+              <Field data-invalid={errors.password ? true : undefined}>
+                <FieldLabel htmlFor="password">Contraseña</FieldLabel>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  aria-invalid={errors.password ? true : undefined}
+                  {...register('password')}
+                />
+                <FieldError errors={[errors.password]} />
+              </Field>
+              <Button type="submit" className="w-full" disabled={login.isPending}>
+                {login.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+                Ingresar
+              </Button>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
   )
 }
