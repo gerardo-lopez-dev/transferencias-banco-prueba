@@ -68,6 +68,9 @@ authentication/
 
 ### 2.4 Qué significa cada pieza
 
+La guía detallada carpeta por carpeta, con qué va y qué no va, convenciones de nombres y una checklist para agregar un caso de uso, está en **[`backend/docs/hexagonal-structure.md`](../backend/docs/hexagonal-structure.md)**.
+
+
 | Pieza | Responde a | Puede depender de |
 |---|---|---|
 | **Entity** (`domain/entity`) | ¿Qué *es* el negocio? Un objeto con identidad propia, por ejemplo un usuario | Solo el dominio |
