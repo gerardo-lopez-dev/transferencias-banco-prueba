@@ -2,3 +2,6 @@
 banking:
   jwt:
     secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQtMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  claims:
+    # Tests never call the real provider, even if ANTHROPIC_API_KEY is set on the machine.
+    mode: simulated

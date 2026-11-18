@@ -14,7 +14,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Security chains: stateless Bearer JWT (HS256) validation; per-role rules (accounts and transfers are CLIENTE only, operations are OPERADOR only).
+ * Security chains: stateless Bearer JWT (HS256) validation; per-role rules (accounts, transfers and claims are CLIENTE only, operations are OPERADOR only).
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
@@ -38,7 +38,7 @@ public class SecurityConfig {
 		http.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/actuator/health/**").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
-				.requestMatchers("/api/v1/accounts/**", "/api/v1/transfers/**").hasRole("CLIENTE")
+				.requestMatchers("/api/v1/accounts/**", "/api/v1/transfers/**", "/api/v1/claims/**").hasRole("CLIENTE")
 				.requestMatchers("/api/v1/operations/**").hasRole("OPERADOR")
 				.anyRequest().authenticated())
 			.httpBasic(AbstractHttpConfigurer::disable)

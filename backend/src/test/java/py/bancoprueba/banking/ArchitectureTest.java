@@ -64,7 +64,8 @@ class ArchitectureTest {
 			.should().notDependOnEachOther()
 			.ignoreDependency(
 					resideInAnyPackage("py.bancoprueba.banking.authentication..", "py.bancoprueba.banking.accounts..",
-							"py.bancoprueba.banking.audit..", "py.bancoprueba.banking.transfers.."),
+							"py.bancoprueba.banking.audit..", "py.bancoprueba.banking.transfers..",
+							"py.bancoprueba.banking.claims.."),
 					resideInAPackage("py.bancoprueba.banking.shared.."))
 			.allowEmptyShould(true)
 			.because("a module must not use the framework hexagon of another module (shared code is the exception)");
@@ -115,4 +116,38 @@ class ArchitectureTest {
 			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.transfers..")
 			.allowEmptyShould(true)
 			.because("dependencies go only to earlier modules: authentication -> accounts -> audit -> transfers (CONSTITUTION §III.5)");
+
+	@ArchTest
+	static final ArchRule claims_only_uses_audit_use_cases = noClasses()
+			.that().resideInAPackage("py.bancoprueba.banking.claims..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.application.ports..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.framework..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.accounts..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.authentication..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.transfers..")
+			.allowEmptyShould(true)
+			.because("claims is independent: it only talks to the audit module, through its application.usecases interface");
+
+	@ArchTest
+	static final ArchRule earlier_modules_do_not_know_claims = noClasses()
+			.that().resideInAnyPackage("py.bancoprueba.banking.authentication..", "py.bancoprueba.banking.accounts..",
+					"py.bancoprueba.banking.audit..", "py.bancoprueba.banking.transfers..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.claims..")
+			.allowEmptyShould(true)
+			.because("dependencies go only to earlier modules: authentication -> accounts -> audit -> transfers -> claims (CONSTITUTION §III.5)");
+
+	@ArchTest
+	static final ArchRule only_the_masker_builds_masked_claim_text = noClasses()
+			.that().resideOutsideOfPackage("py.bancoprueba.banking.claims.domain.vo")
+			.should().callConstructor(py.bancoprueba.banking.claims.domain.vo.MaskedClaimText.class, String.class)
+			.allowEmptyShould(true)
+			.because("no classifier may be handed the original text: only the SensitiveDataMasker builds a MaskedClaimText (RF9 (a))");
+
+	@ArchTest
+	static final ArchRule the_llm_sdk_stays_in_the_llm_adapter_and_its_wiring = noClasses()
+			.that().resideOutsideOfPackages("py.bancoprueba.banking.claims.framework.adapters.output.llm..",
+					"py.bancoprueba.banking.claims.framework.config..")
+			.should().dependOnClassesThat().resideInAPackage("com.anthropic..")
+			.allowEmptyShould(true)
+			.because("the provider SDK is an adapter detail (Strategy + Adapter, RF9)");
 }

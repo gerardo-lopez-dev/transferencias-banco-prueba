@@ -34,6 +34,15 @@ banking:
       usd: 3000.00
     # How long after its completion a transfer can be reversed (and how far back the operator's list goes). > 0.
     reversal-window: PT24H
+  claims:
+    # llm: Claude if ANTHROPIC_API_KEY exists, otherwise the simulated classifier. simulated: never the network.
+    mode: ${CLAIMS_CLASSIFIER_MODE:llm}
+    llm:
+      model: ${CLAIMS_LLM_MODEL:claude-opus-5-5}
+      # Total time of the call: > 0 and < 9 s (the BFF cuts at 10 s). On a timeout the rules answer.
+      timeout: ${CLAIMS_LLM_TIMEOUT:PT6S}
+      max-tokens: 1024
+      base-url: ${CLAIMS_LLM_BASE_URL:https://api.anthropic.com}
   jwt:
     # base64, >= 32 bytes (openssl rand -base64 48). No default: empty fails the startup (JwtProperties).
     secret: ${JWT_SECRET:}

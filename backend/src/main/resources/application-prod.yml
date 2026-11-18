@@ -9,6 +9,9 @@ banking:
   flyway:
     # No seed data in production.
     seed-enabled: false
+  claims:
+    # No default: a deployment has to say whether it uses the LLM (llm) or not (simulated).
+    mode: ${CLAIMS_CLASSIFIER_MODE}
 
 server:
   # The port is assigned by the platform (factor 11, Hoffman: «Port Binding»).
