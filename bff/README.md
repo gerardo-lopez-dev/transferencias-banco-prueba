@@ -59,7 +59,16 @@ npm test
 ```
 - **Sesión:** login, quién soy y logout; cookie `HttpOnly` y `SameSite=Strict`; el token nunca sale al navegador; sesión vencida.
 - **Cliente de la API:** contra un upstream falso, con éxito, 401, 5xx, timeout, JSON inválido y error de red.
-- **Proxy:** inyecta `Authorization`, no reenvía la cookie y borra la sesión ante un 401.
+- **Proxy:** inyecta `Authorization`, no reenvía la cookie y borra la sesión ante un 401. Con las cuentas: los saldos (texto) llegan sin cambios y un 404 `problem+json` pasa tal cual, sin borrar la sesión.
 - **CSRF:** 415 si el cuerpo no es JSON.
 - **Correlación y cabeceras de seguridad.**
 - **Contrato:** las respuestas de `/bff/session` se validan contra `api/bff.openapi.yaml`.
+
+## Imagen Docker
+La imagen compila el frontend y lo sirve desde el mismo origen (`FRONTEND_DIST=/app/public`). El código del frontend está fuera de `bff/`, así que entra como contexto con nombre. Desde `app/`:
+```bash
+docker build --build-context frontend=frontend -t banking-bff bff
+docker run --rm -p 3000:3000 --env-file bff/.env banking-bff
+```
+- Multi-etapa sobre `node:24-alpine`: compila el SPA, compila el BFF con `tsc` y deja solo `dist/`, las dependencias de producción y el SPA.
+- Corre como el usuario `node` (no root) y no lleva `.env` ni secretos: la configuración llega por variables de entorno y, si falta alguna, el BFF no arranca y dice cuáles.
