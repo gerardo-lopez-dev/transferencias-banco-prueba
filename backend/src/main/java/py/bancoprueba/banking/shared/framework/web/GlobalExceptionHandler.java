@@ -21,6 +21,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 
 import jakarta.servlet.http.HttpServletRequest;
 import py.bancoprueba.banking.accounts.domain.exception.AccountNotFoundException;
+import py.bancoprueba.banking.accounts.domain.exception.InvalidDateRangeException;
+import py.bancoprueba.banking.accounts.domain.exception.InvalidPageRequestException;
 import py.bancoprueba.banking.authentication.domain.exception.InvalidCredentialsException;
 
 /**
@@ -59,6 +61,20 @@ public class GlobalExceptionHandler {
 	ResponseEntity<ProblemDetail> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
 			HttpServletRequest request) {
 		return badRequest(List.of(new Problems.FieldError(ex.getName(), "Valor con formato inválido.")), request);
+	}
+
+	@ExceptionHandler(InvalidDateRangeException.class)
+	ResponseEntity<ProblemDetail> handleInvalidDateRange(HttpServletRequest request) {
+		return badRequest(List.of(new Problems.FieldError("from", "La fecha «desde» no puede ser posterior a «hasta».")),
+				request);
+	}
+
+	@ExceptionHandler(InvalidPageRequestException.class)
+	ResponseEntity<ProblemDetail> handleInvalidPageRequest(InvalidPageRequestException ex,
+			HttpServletRequest request) {
+		String message = "page".equals(ex.field()) ? "La página no puede ser negativa."
+				: "El tamaño de página debe estar entre 1 y 100.";
+		return badRequest(List.of(new Problems.FieldError(ex.field(), message)), request);
 	}
 
 	@ExceptionHandler(InvalidCredentialsException.class)

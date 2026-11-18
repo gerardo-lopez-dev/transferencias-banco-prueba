@@ -34,10 +34,12 @@ class ModuleMigrationsTest {
 
 	@Test
 	void accountsHasItsOwnSuccessfulHistory() {
-		List<Integer> versions = jdbc.queryForList(
-				"SELECT CAST(version AS INT) FROM accounts.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank",
-				Integer.class);
-		assertThat(versions).containsExactly(1, 2);
+		// V3_1 is the ledger trigger, so versions are text ("3.1"), not integers.
+		List<String> versions = jdbc.queryForList(
+				"SELECT version FROM accounts.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank",
+				String.class);
+		assertThat(versions).containsExactly("1", "2", "3", "3.1", "4");
+		assertThat(tableCount("accounts", "tbq_ledger_entries")).isEqualTo(1);
 		assertThat(tableCount("accounts", "tbq_accounts")).isEqualTo(1);
 		assertThat(tableCount("dbo", "tbq_accounts")).isZero();
 	}
