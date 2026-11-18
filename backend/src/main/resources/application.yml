@@ -22,6 +22,7 @@ banking:
     # Each module has its own SQL Server schema, history table and db/<module>/{migration,seed} folder.
     modules:
       - authentication
+      - accounts
       - audit
     # Fictitious seed data runs everywhere except prod (ADR-017).
     seed-enabled: true

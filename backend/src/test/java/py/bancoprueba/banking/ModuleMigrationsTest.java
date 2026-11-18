@@ -33,6 +33,16 @@ class ModuleMigrationsTest {
 	}
 
 	@Test
+	void accountsHasItsOwnSuccessfulHistory() {
+		List<Integer> versions = jdbc.queryForList(
+				"SELECT CAST(version AS INT) FROM accounts.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank",
+				Integer.class);
+		assertThat(versions).containsExactly(1, 2);
+		assertThat(tableCount("accounts", "tbq_accounts")).isEqualTo(1);
+		assertThat(tableCount("dbo", "tbq_accounts")).isZero();
+	}
+
+	@Test
 	void auditHasItsOwnSuccessfulHistory() {
 		List<Integer> versions = jdbc.queryForList(
 				"SELECT CAST(version AS INT) FROM audit.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank",
