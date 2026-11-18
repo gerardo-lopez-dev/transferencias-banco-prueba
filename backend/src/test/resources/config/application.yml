@@ -1,0 +1,4 @@
+# Test-only settings. The JWT secret is a throwaway value (48 bytes, base64) that never leaves the tests.
+banking:
+  jwt:
+    secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQtMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=

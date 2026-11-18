@@ -6,45 +6,81 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
- * Enforces the hexagonal architecture: the domain depends on neither frameworks nor
- * outer layers, and contexts are not coupled through their adapters.
+ * Enforces the hexagonal package structure (ADR-022): domain, application and framework hexagons,
+ * dependencies pointing inwards, and business modules coupled only through use case interfaces.
  */
 @AnalyzeClasses(packages = "py.bancoprueba.banking", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
 	@ArchTest
-	static final ArchRule domain_does_not_depend_on_frameworks = noClasses()
+	static final ArchRule domain_is_plain_java = noClasses()
 			.that().resideInAPackage("..domain..")
 			.should().dependOnClassesThat().resideInAnyPackage(
+					"..application..",
+					"..framework..",
 					"org.springframework..",
 					"jakarta.persistence..",
 					"jakarta.servlet..",
-					"java.sql..",
+					"org.hibernate..",
+					"java.sql..")
+			.allowEmptyShould(true)
+			.because("the domain hexagon is plain Java: it knows neither the outer hexagons nor any framework");
+
+	@ArchTest
+	static final ArchRule application_does_not_depend_on_framework = noClasses()
+			.that().resideInAPackage("..application..")
+			.should().dependOnClassesThat().resideInAnyPackage(
+					"..framework..",
+					"jakarta.persistence..",
+					"jakarta.servlet..",
 					"org.hibernate..")
 			.allowEmptyShould(true)
-			.because("the domain is plain Java: it must not know frameworks or infrastructure technology");
+			.because("the application hexagon depends only on the domain and on its own ports "
+					+ "(Spring @Service and @Transactional are allowed)");
 
 	@ArchTest
-	static final ArchRule domain_does_not_depend_on_outer_layers = noClasses()
-			.that().resideInAPackage("..domain..")
-			.should().dependOnClassesThat().resideInAnyPackage("..application..", "..adapters..")
+	static final ArchRule jpa_entities_live_only_in_output_data_packages = classes()
+			.that().areAnnotatedWith("jakarta.persistence.Entity")
+			.should().resideInAPackage("..framework.adapters.output..data..")
 			.allowEmptyShould(true)
-			.because("dependencies point towards the domain, never from it outwards");
+			.because("persistence models must never leak into the domain or the application hexagons");
 
 	@ArchTest
-	static final ArchRule application_does_not_depend_on_adapters = noClasses()
-			.that().resideInAPackage("..application..")
-			.should().dependOnClassesThat().resideInAPackage("..adapters..")
+	static final ArchRule input_adapters_use_use_cases_not_input_ports = noClasses()
+			.that().resideInAPackage("..framework.adapters.input..")
+			.should().dependOnClassesThat().resideInAPackage("..application.ports.input..")
 			.allowEmptyShould(true)
-			.because("use cases depend on ports (interfaces), not on concrete implementations");
+			.because("controllers call the XxxUseCase interface, never its XxxInputPort implementation");
 
 	@ArchTest
-	static final ArchRule adapters_of_one_context_do_not_use_another = SlicesRuleDefinition.slices()
-			.matching("py.bancoprueba.banking.(*).adapters..")
+	static final ArchRule frameworks_of_business_modules_are_independent = SlicesRuleDefinition.slices()
+			.matching("py.bancoprueba.banking.(*).framework..")
 			.should().notDependOnEachOther()
+			.ignoreDependency(
+					resideInAnyPackage("py.bancoprueba.banking.authentication..", "py.bancoprueba.banking.audit.."),
+					resideInAPackage("py.bancoprueba.banking.shared.."))
 			.allowEmptyShould(true)
-			.because("contexts communicate through ports, not through another context's adapters");
+			.because("a module must not use the framework hexagon of another module (shared code is the exception)");
+
+	@ArchTest
+	static final ArchRule business_modules_only_use_use_cases_of_each_other = noClasses()
+			.that().resideInAPackage("py.bancoprueba.banking.authentication..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.application.ports..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.framework..")
+			.allowEmptyShould(true)
+			.because("a module talks to another one only through its application.usecases interfaces");
+
+	@ArchTest
+	static final ArchRule audit_does_not_use_authentication_ports = noClasses()
+			.that().resideInAPackage("py.bancoprueba.banking.audit..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.authentication.application.ports..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.authentication.framework..")
+			.allowEmptyShould(true)
+			.because("a module talks to another one only through its application.usecases interfaces");
 }

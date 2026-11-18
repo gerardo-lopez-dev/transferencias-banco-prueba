@@ -1,0 +1,155 @@
+openapi: 3.1.0
+info:
+  title: Banco Prueba - BFF session API
+  version: 1.0.0
+  description: |
+    Contract of the Backend-for-Frontend session endpoints (API first, ADR-018).
+    The API token never reaches the browser: it lives in an encrypted HttpOnly cookie.
+servers:
+  - url: /
+paths:
+  /bff/session:
+    post:
+      operationId: createSession
+      summary: Log in and start the browser session
+      tags: [Session]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Session started. The session cookie is set; the body never contains the token.
+          headers:
+            Set-Cookie:
+              description: Session cookie (HttpOnly, SameSite=Strict).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionInfo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Invalid credentials (code `INVALID_CREDENTIALS`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '503':
+          $ref: '#/components/responses/UpstreamUnavailable'
+    get:
+      operationId: getSession
+      summary: Get the current session
+      tags: [Session]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionInfo'
+        '401':
+          description: No session or expired (code `NO_SESSION`). The cookie, if any, is cleared.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    delete:
+      operationId: deleteSession
+      summary: Log out (clears the session cookie, with or without a session)
+      tags: [Session]
+      security: []
+      responses:
+        '204':
+          description: Session closed
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: banking_session
+  responses:
+    BadRequest:
+      description: Invalid request (code `INVALID_REQUEST`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: Content-Type is not application/json (code `UNSUPPORTED_MEDIA_TYPE`, CSRF protection)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UpstreamUnavailable:
+      description: The API did not answer or failed (code `UPSTREAM_UNAVAILABLE`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 50
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+    SessionInfo:
+      type: object
+      required: [username, role, expiresAt]
+      properties:
+        username:
+          type: string
+        role:
+          type: string
+          enum: [CLIENTE, OPERADOR]
+        expiresAt:
+          type: string
+          format: date-time
+    Problem:
+      type: object
+      description: Problem Details (RFC 9457) with stable business code and correlation id.
+      required: [type, title, status, detail, code, correlationId]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          description: Stable machine-readable code.
+          examples: [INVALID_REQUEST, INVALID_CREDENTIALS, NO_SESSION, UPSTREAM_UNAVAILABLE, UNSUPPORTED_MEDIA_TYPE]
+        correlationId:
+          type: string
+        errors:
+          type: array
+          description: Field errors (validation failures only).
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string

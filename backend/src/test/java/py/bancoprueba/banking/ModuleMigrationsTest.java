@@ -1,6 +1,7 @@
 package py.bancoprueba.banking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 
@@ -11,7 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import py.bancoprueba.banking.shared.config.ModuleMigration;
+import py.bancoprueba.banking.shared.framework.config.ModuleMigration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -29,6 +30,27 @@ class ModuleMigrationsTest {
 				"SELECT CAST(version AS INT) FROM authentication.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank",
 				Integer.class);
 		assertThat(versions).containsExactly(1, 2);
+	}
+
+	@Test
+	void auditHasItsOwnSuccessfulHistory() {
+		List<Integer> versions = jdbc.queryForList(
+				"SELECT CAST(version AS INT) FROM audit.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank",
+				Integer.class);
+		assertThat(versions).containsExactly(1, 2);
+		assertThat(tableCount("audit", "tbq_audit_log")).isEqualTo(1);
+		assertThat(tableCount("dbo", "tbq_audit_log")).isZero();
+	}
+
+	@Test
+	void auditLogRejectsUpdateAndDelete() {
+		jdbc.update("INSERT INTO audit.tbq_audit_log (occurred_at, actor, action, result) VALUES (SYSUTCDATETIME(), N'immutable-test', N'LOGIN_FAILED', N'X')");
+		assertThatThrownBy(() -> jdbc.update("UPDATE audit.tbq_audit_log SET result = N'Y' WHERE actor = N'immutable-test'"))
+			.hasMessageContaining("append-only");
+		assertThatThrownBy(() -> jdbc.update("DELETE FROM audit.tbq_audit_log WHERE actor = N'immutable-test'"))
+			.hasMessageContaining("append-only");
+		assertThat(jdbc.queryForList("SELECT result FROM audit.tbq_audit_log WHERE actor = N'immutable-test'", String.class))
+			.containsExactly("X");
 	}
 
 	@Test
