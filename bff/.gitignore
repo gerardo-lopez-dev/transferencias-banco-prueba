@@ -1,2 +1,7 @@
 node_modules/
 dist/
+
+# Environment files (secrets stay out of git)
+.env
+.env.*
+!.env.example
