@@ -13,6 +13,16 @@ Módulo web de transferencias para la banca digital de Banco Prueba S.A.
 > 🚧 En construcción: el README completo (decisiones, supuestos, pendientes y declaración de uso de IA) se completa al final.
 
 ## Arquitectura
+El backend usa **arquitectura hexagonal** (puertos y adaptadores, Alistair Cockburn). La organización en carpetas sigue el libro **Davi Vieira, *Designing Hexagonal Architecture with Java* (2.ª ed., Packt, 2023)**: cada módulo se divide en tres hexágonos, `domain`, `application` y `framework`.
+
+> **Es una forma de implementarla, no la única.** La arquitectura hexagonal define un principio (el negocio en el centro, la tecnología conectada por puertos y adaptadores), no una estructura de carpetas obligatoria. Otras formas válidas:
+> - **Tom Hombergs, *Get Your Hands Dirty on Clean Architecture*:** `adapter/in`, `adapter/out`, `application/port/in`, `application/port/out`.
+> - **Onion y Clean Architecture** (Jeffrey Palermo, Robert C. Martin): capas concéntricas, `entities`, `use cases`, `interface adapters` y `frameworks`.
+> - **Multi-módulo Maven o JPMS por hexágono** (como el propio Vieira en el cap. 9): el compilador hace cumplir las fronteras, pero con más ceremonia.
+> - **Spring Modulith:** módulos de negocio verificados por la herramienta, con estructura interna libre.
+>
+> Elegimos la de Vieira por su separación explícita entre casos de uso, puertos de entrada y puertos de salida, y porque las reglas se verifican igual con ArchUnit dentro de un solo módulo Maven.
+
 - **Guía de carpetas del backend** (qué va y qué no va en cada una): **[backend/docs/hexagonal-structure.md](backend/docs/hexagonal-structure.md)**
 - **README del backend** (módulos, configuración, cómo correrlo): [backend/README.md](backend/README.md)
 

@@ -4,6 +4,14 @@ Esta guía dice **qué va y qué no va en cada carpeta**. Úsala cada vez que ag
 
 Seguimos la estructura de **Davi Vieira, *Designing Hexagonal Architecture with Java*** (2.ª ed., Packt, 2023): cada módulo de negocio se divide en **tres hexágonos**.
 
+> **Fuente:** Davi Vieira, *Designing Hexagonal Architecture with Java*, 2.ª ed. (Packt, 2023):
+> - cap. 2: Domain hexagon;
+> - cap. 3 y 7: Application hexagon, *use cases* e *input/output ports*;
+> - cap. 4 y 8: Framework hexagon y *adapters*;
+> - cap. 13: las entidades JPA en `framework.adapters.output.<tec>.data`.
+>
+> Es **una** forma de implementar la arquitectura hexagonal; hay otras igual de válidas (ver el [README principal](../../README.md#arquitectura)).
+
 ```
 py.bancoprueba.banking
 ├── authentication/          ← módulo de negocio
