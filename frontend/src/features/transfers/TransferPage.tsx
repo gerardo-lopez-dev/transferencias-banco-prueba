@@ -194,6 +194,9 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
             <Button asChild>
               <Link to={`/cuentas/${attempt?.body.sourceAccountId ?? ''}`}>Ver movimientos</Link>
             </Button>
+            <Button asChild variant="outline">
+              <Link to="/transferencias">Ver mis transferencias</Link>
+            </Button>
             <Button variant="outline" onClick={newTransfer}>
               Nueva transferencia
             </Button>
