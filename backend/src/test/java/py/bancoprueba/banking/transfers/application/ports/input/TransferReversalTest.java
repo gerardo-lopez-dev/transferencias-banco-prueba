@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,13 +37,18 @@ import py.bancoprueba.banking.accounts.domain.vo.Currency;
 import py.bancoprueba.banking.accounts.domain.vo.EntryType;
 import py.bancoprueba.banking.accounts.domain.vo.Money;
 import py.bancoprueba.banking.accounts.domain.vo.PostingResult;
+import org.mockito.ArgumentCaptor;
+
+import py.bancoprueba.banking.shared.events.TransferEventType;
 import py.bancoprueba.banking.support.RecordingTransferMetrics;
 import py.bancoprueba.banking.transfers.application.ports.output.BusinessDayOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.DailyUsageOutputPort;
+import py.bancoprueba.banking.transfers.application.ports.output.OutboxOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferAuditOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferOutputPort;
 import py.bancoprueba.banking.transfers.application.usecases.ReverseTransferCommand;
 import py.bancoprueba.banking.transfers.application.usecases.TransferDetails;
+import py.bancoprueba.banking.transfers.domain.entity.OutboxEvent;
 import py.bancoprueba.banking.transfers.domain.entity.Transfer;
 import py.bancoprueba.banking.transfers.domain.exception.ReversalInsufficientFundsException;
 import py.bancoprueba.banking.transfers.domain.exception.ReversalWindowExpiredException;
@@ -81,6 +87,8 @@ class TransferReversalTest {
 
 	private final TransferAuditOutputPort audit = mock(TransferAuditOutputPort.class);
 
+	private final OutboxOutputPort outbox = mock(OutboxOutputPort.class);
+
 	private final BusinessDayOutputPort businessDay = mock(BusinessDayOutputPort.class);
 
 	private Transfer completed;
@@ -95,7 +103,7 @@ class TransferReversalTest {
 	}
 
 	private TransferReversal reversalAt(Instant now) {
-		return new TransferReversal(transfers, dailyUsage, businessDay, postTransfer, audit, new ReversalWindow(WINDOW),
+		return new TransferReversal(transfers, dailyUsage, businessDay, postTransfer, audit, outbox, new ReversalWindow(WINDOW),
 				Clock.fixed(now, ZoneOffset.UTC), metrics);
 	}
 
@@ -137,6 +145,31 @@ class TransferReversalTest {
 		verify(audit).reversed(reversed);
 		verify(audit, never()).reversalRejected(any(), anyString());
 		assertThat(metrics.events).containsExactly("reversed");
+	}
+
+	@Test
+	void aReversalAppendsOneReversedEventWithTheNumbersOfTheOriginalTransfer() {
+		postingWorks();
+
+		reversalAt(COMPLETED.plus(Duration.ofHours(5))).reverse(command(completed.id()));
+
+		ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+		verify(outbox, times(1)).append(captor.capture());
+		OutboxEvent event = captor.getValue();
+		assertThat(event.message().type()).isEqualTo(TransferEventType.TRANSFER_REVERSED);
+		assertThat(event.aggregateId()).isEqualTo(completed.id());
+		assertThat(event.message().sourceMaskedNumber()).isEqualTo("****1234");
+		assertThat(event.message().destinationMaskedNumber()).isEqualTo("****4321");
+		assertThat(event.message().sourceAccountId()).isEqualTo(SOURCE_ID);
+		assertThat(event.message().destinationAccountId()).isEqualTo(DESTINATION_ID);
+	}
+
+	@Test
+	void aRefusedReversalAppendsNoEvent() {
+		assertThatThrownBy(() -> reversalAt(COMPLETED.plus(WINDOW).plusSeconds(1)).reverse(command(completed.id())))
+			.isInstanceOf(ReversalWindowExpiredException.class);
+
+		verify(outbox, never()).append(any());
 	}
 
 	@Test

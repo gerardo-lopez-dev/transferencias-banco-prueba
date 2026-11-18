@@ -27,11 +27,13 @@ import py.bancoprueba.banking.transfers.application.ports.output.BusinessDayOutp
 import py.bancoprueba.banking.transfers.application.ports.output.DailyUsageOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.IdempotencyOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.IdempotencyOutputPort.InsertResult;
+import py.bancoprueba.banking.transfers.application.ports.output.OutboxOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferAuditOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferOutputPort;
 import py.bancoprueba.banking.transfers.application.usecases.TransferCommand;
 import py.bancoprueba.banking.transfers.application.usecases.TransferResult;
 import py.bancoprueba.banking.transfers.domain.entity.IdempotencyRecord;
+import py.bancoprueba.banking.transfers.domain.entity.OutboxEvent;
 import py.bancoprueba.banking.transfers.domain.entity.Transfer;
 import py.bancoprueba.banking.transfers.domain.vo.DailyLimit;
 import py.bancoprueba.banking.transfers.domain.vo.IdempotencyKey;
@@ -41,7 +43,7 @@ import py.bancoprueba.banking.transfers.domain.vo.RequestFingerprint;
 /**
  * The transactional core of a transfer (D4). One transaction holds the transfer, the idempotency key, the daily
  * usage, the debit, the credit, the two ledger entries and the audit event: all of it commits, or none of it does.
- * A business rejection COMMITS too (the {@code RECHAZADA} transfer, its key and its audit event are the record of it).
+ * The outbox event of a completed transfer (RFC-008) is written here too. A business rejection COMMITS too (the {@code RECHAZADA} transfer, its key and its audit event are the record of it).
  * <p>
  * Locks are taken in one fixed order: daily usage first, then the two accounts by ascending id (inside
  * {@code PostTransferUseCase}). Everybody waits in the same order, so there is no cycle and no deadlock.
@@ -65,6 +67,8 @@ public class TransferExecution {
 
 	private final TransferAuditOutputPort audit;
 
+	private final OutboxOutputPort outbox;
+
 	private final DailyLimit dailyLimit;
 
 	private final Clock clock;
@@ -72,7 +76,7 @@ public class TransferExecution {
 	public TransferExecution(GetCustomerAccountUseCase accounts, FindAccountByNumberUseCase destinations,
 			PostTransferUseCase postTransfer, TransferOutputPort transfers, IdempotencyOutputPort idempotency,
 			DailyUsageOutputPort dailyUsage, BusinessDayOutputPort businessDay, TransferAuditOutputPort audit,
-			DailyLimit dailyLimit, Clock clock) {
+			OutboxOutputPort outbox, DailyLimit dailyLimit, Clock clock) {
 		this.accounts = accounts;
 		this.destinations = destinations;
 		this.postTransfer = postTransfer;
@@ -81,6 +85,7 @@ public class TransferExecution {
 		this.dailyUsage = dailyUsage;
 		this.businessDay = businessDay;
 		this.audit = audit;
+		this.outbox = outbox;
 		this.dailyLimit = dailyLimit;
 		this.clock = clock;
 	}
@@ -173,7 +178,9 @@ public class TransferExecution {
 		Transfer completed = pending.complete(now());
 		transfers.update(completed);
 
-		// (k) the audit event is part of the same transaction
+		// (k) the outbox event and the audit event are part of the same transaction: no debit without its event
+		outbox.append(OutboxEvent.transferCompleted(UUID.randomUUID(), completed, request.sourceMaskedNumber(),
+				destination.orElseThrow().number().masked()));
 		audit.completed(completed);
 		return new Outcome(new TransferResult.Completed(completed, request.sourceMaskedNumber()), true);
 	}

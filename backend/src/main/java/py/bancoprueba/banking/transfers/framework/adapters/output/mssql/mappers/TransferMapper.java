@@ -38,6 +38,11 @@ public final class TransferMapper {
 				utcOrNull(transfer.reversedAt()), transfer.reversedBy(), transfer.reversalReason());
 	}
 
+	/** The UTC wall-clock time of a DATETIME2 column, as an instant. */
+	public static Instant instant(LocalDateTime utc) {
+		return utc.toInstant(ZoneOffset.UTC);
+	}
+
 	public static String reason(Transfer transfer) {
 		return transfer.rejectionReason() == null ? null : transfer.rejectionReason().name();
 	}

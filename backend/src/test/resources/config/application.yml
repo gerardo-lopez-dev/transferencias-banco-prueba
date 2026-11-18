@@ -5,3 +5,6 @@ banking:
   claims:
     # Tests never call the real provider, even if ANTHROPIC_API_KEY is set on the machine.
     mode: simulated
+  outbox:
+    # Tests call OutboxRelay.runOnce() themselves: no background polling.
+    enabled: false

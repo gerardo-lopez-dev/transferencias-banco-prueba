@@ -40,8 +40,8 @@ class TransfersSchemaTest {
 		List<String> versions = jdbc.queryForList(
 				"SELECT version FROM transfers.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank",
 				String.class);
-		assertThat(versions).containsExactly("1", "2");
-		for (String table : List.of("tbq_transfers", "tbq_idempotency_keys", "tbq_daily_usage")) {
+		assertThat(versions).containsExactly("1", "2", "3");
+		for (String table : List.of("tbq_transfers", "tbq_idempotency_keys", "tbq_daily_usage", "tbq_outbox")) {
 			assertThat(tableCount("transfers", table)).as(table).isEqualTo(1);
 			assertThat(tableCount("dbo", table)).as("dbo." + table).isZero();
 		}
