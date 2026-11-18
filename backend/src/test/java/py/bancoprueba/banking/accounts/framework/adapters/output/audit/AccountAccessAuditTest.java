@@ -102,4 +102,22 @@ class AccountAccessAuditTest {
 		assertThat(everything).doesNotContain("1000001234", "1000005678", "2000004321", "2000008765", "2000009999");
 	}
 
+	@Test
+	void foreignAccountEntriesLeaveOneEventAndAMissingAccountLeavesNone() throws Exception {
+		String token = bearer("cliente1", "Cliente1!2026");
+		String foreign = UUID.randomUUID().toString();
+		String missing = UUID.randomUUID().toString();
+		mvc.perform(get("/api/v1/accounts/" + CARLOS_PYG + "/entries").header(HttpHeaders.AUTHORIZATION, token)
+			.header(CorrelationId.HEADER, foreign)).andExpect(status().isNotFound());
+		mvc.perform(get("/api/v1/accounts/" + UUID.randomUUID() + "/entries").header(HttpHeaders.AUTHORIZATION, token)
+			.header(CorrelationId.HEADER, missing)).andExpect(status().isNotFound());
+
+		List<Map<String, Object>> events = events(foreign);
+		assertThat(events).hasSize(1);
+		assertThat(events.get(0).get("action")).isEqualTo("ACCOUNT_ACCESS_DENIED");
+		assertThat(events.get(0).get("resource")).isEqualTo("account:" + CARLOS_PYG);
+		assertThat(events.get(0).get("result")).isEqualTo("NOT_FOUND");
+		assertThat(events(missing)).isEmpty();
+	}
+
 }
