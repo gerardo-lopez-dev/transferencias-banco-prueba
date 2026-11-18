@@ -15,6 +15,8 @@ const ALREADY_REVERSED_BODY =
   '{"type":"about:blank","title":"Conflict","status":409,"code":"TRANSFER_ALREADY_REVERSED","detail":"La transferencia ya estaba reversada."}';
 const PAGE_BODY = '{"items":[],"page":2,"size":10,"totalItems":20,"totalPages":2}';
 
+const CLAIM_BODY = '{"categoria":"FRAUDE","prioridad":"ALTA","resumen":"No reconoce un débito de su tarjeta."}';
+
 type Seen = { authorization?: string; cookie?: string; correlationId?: string; idempotencyKey?: string; body?: string };
 
 describe('transfers through the API proxy', () => {
@@ -53,6 +55,10 @@ describe('transfers through the API proxy', () => {
     upstream.get('/api/v1/transfers', async (request, reply) => {
       record(request.headers, request.url);
       return reply.code(200).type('application/json').send(PAGE_BODY);
+    });
+    upstream.post('/api/v1/claims/classify', async (request, reply) => {
+      record(request.headers, request.body);
+      return reply.code(200).header('X-Classifier-Source', 'SIMULATED').type('application/json').send(CLAIM_BODY);
     });
     await upstream.listen({ port: 0, host: '127.0.0.1' });
     const address = upstream.server.address();
@@ -183,5 +189,20 @@ describe('transfers through the API proxy', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe(PAGE_BODY);
     expect(seen[0]?.body).toBe('/api/v1/transfers?page=2&size=10');
+  });
+
+  it('passes a claim through and keeps the X-Classifier-Source header', async () => {
+    const cookie = await login();
+    const body = '{"text":"No reconozco un débito de mi tarjeta [TARJETA]"}';
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/claims/classify',
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: body,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe(CLAIM_BODY);
+    expect(res.headers['x-classifier-source']).toBe('SIMULATED');
+    expect(seen[0]?.body).toBe(body);
   });
 });
