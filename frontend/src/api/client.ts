@@ -102,7 +102,13 @@ export async function requestWithHeaders<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<{ data: T; headers: Headers }> {
-  const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
+  // The trace starts in the browser: the BFF and the backend keep this id in their logs, the audit and the
+  // error body, so a «Código de seguimiento» shown to the user finds the whole request (RA4).
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'X-Correlation-Id': crypto.randomUUID(),
+    ...options.headers,
+  }
   const init: RequestInit = {
     method: options.method ?? 'GET',
     credentials: 'same-origin',
