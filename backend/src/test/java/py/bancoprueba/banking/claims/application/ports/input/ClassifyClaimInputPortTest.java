@@ -31,6 +31,8 @@ class ClassifyClaimInputPortTest {
 
 	private final ClaimAuditOutputPort audit = audited::add;
 
+	private final List<ClassificationSource> metrics = new ArrayList<>();
+
 	private final List<String> received = new ArrayList<>();
 
 	/** A primary classifier that records the text it receives and answers with {@code behavior}. */
@@ -50,7 +52,8 @@ class ClassifyClaimInputPortTest {
 	}
 
 	private ClassifyClaimInputPort useCase(ClaimClassifier primary) {
-		return new ClassifyClaimInputPort(new SensitiveDataMasker(), primary, new RuleBasedClaimClassifier(), audit);
+		return new ClassifyClaimInputPort(new SensitiveDataMasker(), primary, new RuleBasedClaimClassifier(), audit,
+				metrics::add);
 	}
 
 	@Test
@@ -80,6 +83,16 @@ class ClassifyClaimInputPortTest {
 		assertThat(result.source()).isEqualTo(ClassificationSource.RULES);
 		assertThat(result.classification().categoria()).isEqualTo(Category.FRAUDE);
 		assertThat(result.classification().prioridad()).isEqualTo(Priority.ALTA);
+	}
+
+	@Test
+	void countsEachClassificationBySourceSoTheFallbackIsVisible() {
+		useCase(primary(ClassificationSource.LLM, new RuleBasedClaimClassifier()::classify)).classify(FRAUD);
+		useCase(primary(ClassificationSource.LLM, text -> {
+			throw new ClassificationFailedException("timeout");
+		})).classify(FRAUD);
+
+		assertThat(metrics).containsExactly(ClassificationSource.LLM, ClassificationSource.RULES);
 	}
 
 	@Test

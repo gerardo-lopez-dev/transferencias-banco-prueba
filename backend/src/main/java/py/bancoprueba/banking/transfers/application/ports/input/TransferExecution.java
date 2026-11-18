@@ -98,8 +98,20 @@ public class TransferExecution {
 
 	}
 
+	/**
+	 * The result of {@link #execute} and whether this very request produced it ({@code fresh}) or it only repeats
+	 * what an earlier request with the same key left. Metrics count only fresh outcomes.
+	 */
+	public record Outcome(TransferResult result, boolean fresh) {
+
+		public Outcome {
+			Objects.requireNonNull(result, "result");
+		}
+
+	}
+
 	@Transactional
-	public TransferResult execute(TransferCommand command) {
+	public Outcome execute(TransferCommand command) {
 		// (a) the source must be the customer's own: another customer's or a missing one is a 404 (audited, nothing recorded)
 		Account source = accounts.get(command.customerId(), command.sourceAccountId());
 		Currency currency = source.balance().currency();
@@ -115,7 +127,7 @@ public class TransferExecution {
 		// (d) fast path: the key was already used and committed
 		Optional<IdempotencyRecord> existing = idempotency.find(command.customerId(), command.idempotencyKey());
 		if (existing.isPresent()) {
-			return answer(existing.get(), request);
+			return new Outcome(answer(existing.get(), request), false);
 		}
 
 		// (e) the transfer is born PENDIENTE
@@ -137,14 +149,14 @@ public class TransferExecution {
 		// (g) the rules that need no lock
 		Optional<RejectionReason> broken = firstBrokenRule(source, destination, currency);
 		if (broken.isPresent()) {
-			return reject(pending, broken.get());
+			return new Outcome(reject(pending, broken.get()), true);
 		}
 
 		// (h) the daily limit: this row is the first lock, it serializes all the transfers of the customer
 		LocalDate today = businessDay.today();
 		Money usedToday = dailyUsage.lockForUpdate(command.customerId(), currency, today);
 		if (!dailyLimit.allows(usedToday, amount)) {
-			return reject(pending, RejectionReason.DAILY_LIMIT_EXCEEDED);
+			return new Outcome(reject(pending, RejectionReason.DAILY_LIMIT_EXCEEDED), true);
 		}
 
 		// (i) the money moves (accounts locks both rows in ascending id order); no funds is a rejection, not a rollback
@@ -153,7 +165,7 @@ public class TransferExecution {
 					command.description());
 		}
 		catch (InsufficientFundsException e) {
-			return reject(pending, RejectionReason.INSUFFICIENT_FUNDS);
+			return new Outcome(reject(pending, RejectionReason.INSUFFICIENT_FUNDS), true);
 		}
 
 		// (j) the day's total and the final state
@@ -163,7 +175,7 @@ public class TransferExecution {
 
 		// (k) the audit event is part of the same transaction
 		audit.completed(completed);
-		return new TransferResult.Completed(completed, request.sourceMaskedNumber());
+		return new Outcome(new TransferResult.Completed(completed, request.sourceMaskedNumber()), true);
 	}
 
 	/** Answers a duplicate request from what the first one committed. Runs in its own new read-only transaction. */

@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 
 import py.bancoprueba.banking.claims.application.ports.output.ClaimAuditOutputPort;
 import py.bancoprueba.banking.claims.application.ports.output.ClaimClassifier;
+import py.bancoprueba.banking.claims.application.ports.output.ClaimMetricsOutputPort;
 import py.bancoprueba.banking.claims.application.ports.output.FallbackClaimClassifier;
 import py.bancoprueba.banking.claims.application.usecases.ClassifiedClaim;
 import py.bancoprueba.banking.claims.application.usecases.ClassifyClaimUseCase;
@@ -35,12 +36,15 @@ public class ClassifyClaimInputPort implements ClassifyClaimUseCase {
 
 	private final ClaimAuditOutputPort audit;
 
+	private final ClaimMetricsOutputPort metrics;
+
 	public ClassifyClaimInputPort(SensitiveDataMasker masker, ClaimClassifier primary, FallbackClaimClassifier fallback,
-			ClaimAuditOutputPort audit) {
+			ClaimAuditOutputPort audit, ClaimMetricsOutputPort metrics) {
 		this.masker = masker;
 		this.primary = primary;
 		this.fallback = fallback;
 		this.audit = audit;
+		this.metrics = metrics;
 	}
 
 	@Override
@@ -61,6 +65,7 @@ public class ClassifyClaimInputPort implements ClassifyClaimUseCase {
 			result = new ClassifiedClaim(fallback.classify(masked), fallback.source());
 		}
 		audit.classified(result);
+		metrics.classified(result.source());
 		return result;
 	}
 

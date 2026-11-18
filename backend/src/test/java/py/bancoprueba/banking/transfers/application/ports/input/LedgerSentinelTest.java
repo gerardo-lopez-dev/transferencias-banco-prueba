@@ -38,6 +38,7 @@ import py.bancoprueba.banking.accounts.domain.vo.AccountStatus;
 import py.bancoprueba.banking.accounts.domain.vo.AccountSummary;
 import py.bancoprueba.banking.accounts.domain.vo.Currency;
 import py.bancoprueba.banking.accounts.domain.vo.Money;
+import py.bancoprueba.banking.support.RecordingTransferMetrics;
 import py.bancoprueba.banking.transfers.application.ports.output.BusinessDayOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.DailyUsageOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.IdempotencyOutputPort;
@@ -85,6 +86,8 @@ class LedgerSentinelTest {
 
 	private final FakeDailyUsage dailyUsage = new FakeDailyUsage(calls);
 
+	private final RecordingTransferMetrics metrics = new RecordingTransferMetrics();
+
 	private LedgerSentinel sentinel;
 
 	private Account source;
@@ -99,7 +102,7 @@ class LedgerSentinelTest {
 		TransferExecution execution = new TransferExecution(accounts, destinations, postTransfer, transfers, idempotency,
 				dailyUsage, businessDay, audit, new DailyLimit(pyg("20000000"), usd("3000.00")),
 				Clock.fixed(NOW, ZoneOffset.UTC));
-		sentinel = new LedgerSentinel(execution);
+		sentinel = new LedgerSentinel(execution, metrics);
 	}
 
 	// ---- success
@@ -384,6 +387,28 @@ class LedgerSentinelTest {
 		verify(postTransfer).post(any(), any(), any(), any(), any());
 		verify(audit).completed(any());
 		assertThat(dailyUsage.total()).isEqualTo(pyg("100"));
+	}
+
+	@Test
+	void metricsCountOnlyTheRequestThatProducedTheResult() {
+		IdempotencyKey key = key();
+		sentinel.transfer(command(key, "100", null));
+		sentinel.transfer(command(key, "100", null));
+		// A reuse of the key with another body records nothing, so it is not a transfer either.
+		sentinel.transfer(command(key, "200", null));
+
+		assertThat(metrics.events).containsExactly("completed");
+		// The duration is latency, so it covers the three requests.
+		assertThat(metrics.durations).hasSize(3);
+	}
+
+	@Test
+	void metricsCountARejectionWithItsReason() {
+		when(postTransfer.post(any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
+
+		sentinel.transfer(command("100", null));
+
+		assertThat(metrics.events).containsExactly("rejected:INSUFFICIENT_FUNDS");
 	}
 
 	@Test
