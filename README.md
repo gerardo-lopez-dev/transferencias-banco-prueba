@@ -117,6 +117,14 @@ curl -i -b cookies.txt http://localhost:3000/bff/session
 curl -i -b cookies.txt -c cookies.txt -X DELETE http://localhost:3000/bff/session
 ```
 
+Movimientos de una cuenta (con la sesión de `cliente1` en `cookies.txt`, antes del logout). `from` y `to` son días inclusivos en hora de Paraguay (`YYYY-MM-DD`), `page` empieza en 0 y `size` va de 1 a 100:
+```bash
+# Cuenta PYG ****1234 de cliente1: 10 por página, la segunda página, desde el 1/11/2026
+curl -s -b cookies.txt \
+  'http://localhost:3000/api/v1/accounts/cccccccc-0000-0000-0000-000000000001/entries?from=2026-11-01&to=2026-11-30&page=1&size=10'
+# Una cuenta ajena responde 404 ACCOUNT_NOT_FOUND; un `from` posterior a `to`, 400 INVALID_REQUEST
+```
+
 ### Ver la auditoría
 La contraseña de `sa` se lee dentro del contenedor, no va en el comando:
 ```bash
@@ -129,6 +137,9 @@ docker compose exec -T sqlserver bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S lo
 Navegador --cookie cifrada (HttpOnly, SameSite=Strict)--> BFF --JWT (Bearer)--> API --> SQL Server
 ```
 El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guarda el token dentro de una cookie de sesión cifrada y lo adjunta a cada llamada `/api/*`. La API verifica el JWT y el rol, y registra cada evento (`LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `ACCESS_DENIED`) en `audit.tbq_audit_log`.
+
+### Decisiones de diseño
+- **Movimientos con paginación por offset** (`page` + `size`, orden `occurredAt` desc e `id` desc): es simple, permite «Página X de Y» y alcanza para este volumen. Si entra un movimiento mientras el cliente pasa de página, una fila puede repetirse; se acepta. La alternativa (keyset) y el detalle están en el ADR-029 de `DECISIONES.md`.
 
 ## Datos de prueba para probar en local (ficticios)
 Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.
@@ -148,6 +159,8 @@ Cuentas de prueba (el número completo nunca se muestra: la API lo envía enmasc
 | `cliente2` | `****4321` | PYG | 8.000.000 | Activa |
 | `cliente2` | `****8765` | USD | 1.000,00 | Activa |
 | `cliente2` | `****9999` | PYG | 0 | Inactiva |
+
+Movimientos de prueba (HU-04.1): `****1234` trae 35, `****5678` 7, `****4321` 22, `****8765` 6 y `****9999` 2. Las fechas son **relativas al momento en que se crea la base**, así que los filtros «Últimos 7 días» y «Este mes» siempre tienen datos recientes. El último movimiento de cada cuenta deja `balance_after` igual al saldo de la cuenta, y las transferencias entre `cliente1` y `cliente2` son pares de débito y crédito con la contraparte enmascarada.
 
 > **Solo por ser una prueba técnica** la base se crea ya con usuarios y contraseñas conocidas, para que se pueda probar apenas se levanta. En un sistema real **no se cargarían datos en el primer arranque**: los usuarios se dan de alta por un proceso controlado, cada uno define su contraseña y nada de esto se publica en un README. Por eso los datos semilla están separados de las migraciones y **se desactivan en `prod`** (`banking.flyway.seed-enabled: false` en `application-prod.yml`, ADR-017).
 
