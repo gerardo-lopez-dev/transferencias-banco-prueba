@@ -289,6 +289,49 @@ if grep -qE '^(LLM|SIMULATED|RULES)$' <<<"$source_header"; then pass "C6. X-Clas
 code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar_o" -H 'Content-Type: application/json' -d "{\"text\":\"$claim_text\"}" "$claim_url")"
 check "C7. operador1 cannot classify claims (403)" 403 "$code"
 
+# 4g. Outbox (RA2): a transfer leaves an event; the relay publishes it; the consumer creates the notice exactly once.
+# The count of equal notices is compared before and after, so the check survives reruns on the same database.
+echo "== Outbox"
+sql() {
+	"${compose[@]}" exec -T sqlserver bash -c \
+		'/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d banking -h -1 -W -b -Q "SET NOCOUNT ON; $1"' _ "$1"
+}
+jar_c2="$tmp/cliente2.jar"
+code="$(login "$jar_c2" cliente2 'Cliente2!2026')"
+check "N0. POST /bff/session cliente2 returns 200" 200 "$code"
+outbox_notice="Recibiste PYG 10.000 de ****1234."
+sent_notice="Enviaste PYG 10.000 a ****4321."
+notice_count() { # notice_count <jar> <message>: how many of the latest 50 notices have exactly that message
+	curl -s -b "$1" "$bff/api/v1/notifications?size=50" | { grep -oF -- "\"message\":\"$2\"" || true; } | wc -l | tr -d '[:space:]'
+}
+received_before="$(notice_count "$jar_c2" "$outbox_notice")"
+sent_before="$(notice_count "$jar_c" "$sent_notice")"
+code="$(post_transfer "$(cat /proc/sys/kernel/random/uuid)" 10000)"
+check "N1. transfer of PYG 10.000 returns 201" 201 "$code"
+outbox_id="$(grep -o '"id":"[^"]*"' "$tmp/body" | head -n1 | cut -d'"' -f4)"
+received_after="$received_before"
+for _ in $(seq 1 15); do
+	received_after="$(notice_count "$jar_c2" "$outbox_notice")"
+	((received_after > received_before)) && break
+	sleep 1
+done
+check "N2. cliente2 sees exactly one new notice \"$outbox_notice\" within 15 s" "$((received_before + 1))" "$received_after"
+check "N3. cliente1 sees exactly one new notice \"$sent_notice\"" "$((sent_before + 1))" "$(notice_count "$jar_c" "$sent_notice")"
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c2" "$bff/api/v1/notifications?size=50")"
+check "N4. GET notifications returns 200" 200 "$code"
+if grep -qF -- "$dest_number" "$tmp/body" || grep -qF 1000001234 "$tmp/body"; then fail "N4. notices must not expose a full account number"; else pass "N4. notices have no full account number"; fi
+code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar_o" "$bff/api/v1/notifications")"
+check "N5. operador1 cannot read notices (403)" 403 "$code"
+outbox_status=""
+for _ in $(seq 1 10); do
+	outbox_status="$(sql "SELECT status FROM transfers.tbq_outbox WHERE aggregate_id='$outbox_id' AND event_type='TRANSFER_COMPLETED'" | tr -d '[:space:]')"
+	[[ "$outbox_status" == "PUBLISHED" ]] && break
+	sleep 1
+done
+check "N6. the outbox event of the transfer is PUBLISHED" PUBLISHED "$outbox_status"
+check "N7. the event id is in tbq_processed_events exactly once" 1 \
+	"$(sql "SELECT COUNT(*) FROM notifications.tbq_processed_events p JOIN transfers.tbq_outbox o ON o.id=p.event_id WHERE o.aggregate_id='$outbox_id'" | tr -d '[:space:]')"
+
 # 5. Logout
 code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$jar_c" -c "$jar_c" "$bff/bff/session")"
 check "5. DELETE /bff/session returns 204" 204 "$code"
@@ -298,10 +341,6 @@ contains "5. problem code NO_SESSION" NO_SESSION "$(cat "$tmp/body")"
 
 # 6. Audit trail (the SA password is read inside the container and never printed)
 echo "== Audit"
-sql() {
-	"${compose[@]}" exec -T sqlserver bash -c \
-		'/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d banking -h -1 -W -b -Q "SET NOCOUNT ON; $1"' _ "$1"
-}
 audit_count() { sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE action='$1' AND actor='$2'" | tr -d '[:space:]'; }
 for pair in "LOGIN_SUCCEEDED cliente1" "LOGIN_FAILED cliente1" "ACCESS_DENIED operador1"; do
 	read -r action actor <<<"$pair"

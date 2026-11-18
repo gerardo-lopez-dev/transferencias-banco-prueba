@@ -276,6 +276,32 @@ curl -s localhost:8081/actuator/prometheus | grep '^banking_'
 | `banking_transfers_duration_seconds{quantile}` | Latencia de la transferencia (p50, p95, p99) |
 | `banking_claims_classified_total{source}` | Reclamos clasificados por fuente (`LLM`, `SIMULATED`, `RULES`): muestra cuánto se usa el respaldo |
 
+## Eventos y outbox (RA2)
+
+### El flujo
+1. Una transferencia completada (o su reversa) escribe, **en la misma transacción** que el débito, el crédito y los movimientos, una fila en `transfers.tbq_outbox` con estado `PENDING` y el evento en JSON (solo números enmascarados). Si algo falla, no queda ni el dinero ni el evento: nunca hay un débito sin su evento.
+2. Un **relay** corre cada 2 s (`banking.outbox.poll-interval`). Toma los eventos vencidos con `UPDLOCK, READPAST` (varias instancias no se pisan) y los publica.
+3. Si la publicación falla, reintenta con **espera exponencial** (2 s, 4 s, 8 s… con tope de 5 min). A los **8 intentos** el evento queda `FAILED` (dead letter) para que una persona lo mire.
+4. El evento viaja con un **contrato compartido** (`shared.events`): `transfers` y `notifications` no se conocen entre sí.
+5. El consumidor del módulo `notifications` abre **su propia transacción**: anota el id del evento en `notifications.tbq_processed_events` y crea los avisos («Recibiste PYG 1.500.000 de ****1234.» para el destinatario; «Enviaste…» para el emisor). Recién entonces el relay marca el evento `PUBLISHED`.
+
+### Cómo verlo
+- En la app: pantalla **«Avisos»** (`/avisos`, cliente). El aviso aparece unos segundos después de transferir.
+- En la base (con la base de `docker compose` levantada):
+  ```bash
+  docker compose --env-file backend/.env exec -T sqlserver bash -c \
+    '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d banking -Q "SELECT status, attempts, event_type FROM transfers.tbq_outbox"'
+  ```
+- Métricas en `localhost:8081/actuator/prometheus`: `banking_outbox_published_total`, `banking_outbox_failed_total` y el gauge `banking_outbox_pending`.
+- `./scripts/e2e-login.sh` (sección «Outbox») lo prueba de punta a punta.
+
+### Por qué el consumidor es idempotente
+El relay entrega **al menos una vez** (*at-least-once*): si la app cae después de que el consumidor procesó el evento pero antes de marcarlo `PUBLISHED`, el evento se reentrega. Por eso el consumidor guarda cada `event_id` procesado (clave primaria de `tbq_processed_events`) y, si ya lo vio, no hace nada. Así el efecto (los avisos) ocurre **exactamente una vez** aunque la entrega se repita.
+
+### Qué haría con más tiempo
+- Una **retención** de los eventos `PUBLISHED` de más de N días (la tabla solo crece).
+- Un adaptador de un **broker real** (Kafka o RabbitMQ) detrás del mismo puerto de publicación, sin tocar los casos de uso.
+
 ## Datos de prueba para probar en local (ficticios)
 Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.
 
