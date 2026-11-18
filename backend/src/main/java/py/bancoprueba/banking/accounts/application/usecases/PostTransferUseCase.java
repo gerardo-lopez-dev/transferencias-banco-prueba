@@ -26,4 +26,16 @@ public interface PostTransferUseCase {
 	 */
 	PostingResult post(UUID sourceId, UUID destinationId, Money amount, UUID transferId, String description);
 
+	/**
+	 * Returns the money of an earlier transfer with two NEW entries (counter-entries): a {@code DEBIT} on the original
+	 * destination and a {@code CREDIT} on the original source, for the same amount and the same {@code transferId}
+	 * (D5, RFC-006). The old entries are not touched. Same locks, same order and same re-read under the lock as
+	 * {@link #post}. An inactive account does not stop it: it is a correction by the bank.
+	 *
+	 * @throws py.bancoprueba.banking.accounts.domain.exception.InsufficientFundsException if the original destination
+	 *         no longer has the amount. Nothing is changed.
+	 * @throws py.bancoprueba.banking.accounts.domain.exception.AccountNotFoundException if an account does not exist
+	 */
+	PostingResult postReversal(UUID originalSourceId, UUID originalDestinationId, Money amount, UUID transferId);
+
 }

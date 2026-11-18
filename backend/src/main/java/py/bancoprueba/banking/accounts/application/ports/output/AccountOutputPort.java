@@ -1,5 +1,6 @@
 package py.bancoprueba.banking.accounts.application.ports.output;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +15,9 @@ public interface AccountOutputPort {
 
 	Optional<Account> findById(UUID accountId);
 
+
+	/** The accounts with those ids, whoever owns them (the ones that do not exist are left out). */
+	List<Account> findAllById(Collection<UUID> accountIds);
 
 	/** The account with that full number, whoever owns it. */
 	Optional<Account> findByNumber(AccountNumber number);

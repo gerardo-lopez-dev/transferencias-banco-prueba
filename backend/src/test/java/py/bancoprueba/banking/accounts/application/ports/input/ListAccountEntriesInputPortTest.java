@@ -128,6 +128,11 @@ class ListAccountEntriesInputPortTest {
 		}
 
 		@Override
+		public List<Account> findAllById(java.util.Collection<UUID> accountIds) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
 		public Optional<Account> findByNumber(AccountNumber number) {
 			throw new UnsupportedOperationException();
 		}
