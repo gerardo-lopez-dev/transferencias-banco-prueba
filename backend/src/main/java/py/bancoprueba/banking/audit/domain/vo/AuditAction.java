@@ -7,6 +7,9 @@ public enum AuditAction {
 
 	LOGIN_FAILED,
 
-	ACCESS_DENIED
+	ACCESS_DENIED,
+
+	/** A customer asked for an account that is not theirs. */
+	ACCOUNT_ACCESS_DENIED
 
 }
