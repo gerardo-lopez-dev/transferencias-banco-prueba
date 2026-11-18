@@ -53,6 +53,11 @@ src/
 - `useRecentTransfers(page)` y `useReverseTransfer()` (`retry: false`, nunca se reintenta solo). Al terminar bien o con 409 se refresca la lista. Sin motivo, el cuerpo de la petición se omite.
 - Los estados se muestran con `StatusBadge` (`features/transfers/parts.tsx`): Completada en verde de éxito, Rechazada en gris, Reversada con borde.
 
+## Reclamos (`features/claims`)
+- Pantalla `/reclamos` (solo `CLIENTE`, enlace «Reclamos» en el menú). `ClaimAssistantPage`: texto «Contanos qué pasó» con contador x/2000 (mínimo 10, validado con Zod y recortado) y el aviso fijo de que se ocultan datos sensibles antes del análisis.
+- `useClassifyClaim()` (`retry: false`) llama a `POST /api/v1/claims/classify`. `classifyClaim` devuelve `{ classification, source }`; `source` sale de la cabecera `X-Classifier-Source` (`LLM`, `SIMULATED` o `RULES`, por defecto `RULES`) usando `requestWithHeaders` de `src/api/client.ts`.
+- El resultado muestra la categoría con ícono, la prioridad (sin rojo: el rojo es solo para errores), el resumen y quién clasificó. Un error muestra el mensaje y el código de seguimiento, y se puede reintentar.
+
 ## Interfaz
 - **shadcn/ui + Tailwind CSS 4** (plugin `@tailwindcss/vite`). Para agregar un componente: `npx shadcn@latest add <nombre>`; queda en `src/components/ui/` y se puede editar.
 - **Paleta del PDF del enunciado** (en `src/index.css`): primario `#523178`, texto secundario `#6b6880`. Rojo solo para errores y verde solo para éxito. Solo modo claro.
