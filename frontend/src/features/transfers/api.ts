@@ -59,7 +59,9 @@ export function useTransfer() {
   return useMutation({
     mutationFn: createTransfer,
     retry: false,
-    onSuccess: () =>
+    // Settled, not only success: a 422 also leaves a RECHAZADA transfer, and an uncertain outcome
+    // (timeout) may have completed one, so the lists must be fetched again in every case.
+    onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
         queryClient.invalidateQueries({ queryKey: TRANSFERS_KEY }),

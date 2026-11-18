@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { problem, url } from '../../test/handlers'
 import { renderWithProviders } from '../../test/renderWithProviders'
 import { server } from '../../test/server'
@@ -180,6 +180,31 @@ describe('TransferPage', () => {
     expect(alert).toHaveTextContent('Saldo insuficiente.')
     expect(alert).toHaveTextContent('tr-1')
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+  })
+
+  it('refetches the lists after a rejection too, since a 422 leaves a RECHAZADA transfer', async () => {
+    setup(() =>
+      HttpResponse.json(
+        { status: 422, code: 'INSUFFICIENT_FUNDS', detail: 'x', correlationId: 'c1', transferId: 'tr-1' },
+        { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+      ),
+    )
+    let accountReads = 0
+    server.use(
+      http.get(url('/api/v1/accounts'), () => {
+        accountReads += 1
+        return HttpResponse.json([pyg, usd, inactive])
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '99000000')
+    const readsBefore = accountReads
+    await continueAndConfirm(user)
+
+    await screen.findByRole('alert')
+    await vi.waitFor(() => expect(accountReads).toBeGreaterThan(readsBefore))
   })
 
   it('shows the daily limit message on 422 DAILY_LIMIT_EXCEEDED', async () => {
