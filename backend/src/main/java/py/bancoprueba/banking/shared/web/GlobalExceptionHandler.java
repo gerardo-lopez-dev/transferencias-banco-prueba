@@ -20,7 +20,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 import jakarta.servlet.http.HttpServletRequest;
-import py.bancoprueba.banking.authentication.domain.InvalidCredentialsException;
+import py.bancoprueba.banking.authentication.domain.exception.InvalidCredentialsException;
 
 /**
  * Turns every exception into {@code application/problem+json} without stack traces or internals.
