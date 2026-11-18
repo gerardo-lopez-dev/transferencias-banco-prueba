@@ -102,7 +102,7 @@ Abrí la URL que imprime Vite, normalmente `http://localhost:5173`.
 ./scripts/e2e-login.sh           # levanta todo, ejecuta los pasos y termina con exit 0 si todo pasa
 ./scripts/e2e-login.sh --clean   # igual, pero al salir borra también el volumen de la base (down -v)
 ```
-Levanta SQL Server, API y BFF reales, recorre login, sesión, rechazo 403 al operador, cuentas, movimientos, transferencias (completada, misma clave repetida, saldo insuficiente, clave faltante), logout y revisa la auditoría (incluye `TRANSFER_COMPLETED`). Al salir detiene lo que lanzó.
+Levanta SQL Server, API y BFF reales, recorre login, sesión, rechazo 403 al operador, cuentas, movimientos, transferencias (completada, misma clave repetida, saldo insuficiente, clave faltante), la reversa de una transferencia por el operador (saldos de vuelta, segunda reversa 409), logout y revisa la auditoría (incluye `TRANSFER_COMPLETED` y `TRANSFER_REVERSED`). Al salir detiene lo que lanzó.
 
 ### Probar con `curl` contra el BFF
 ```bash
@@ -181,6 +181,31 @@ Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia 
 ### Qué haría con más tiempo
 - **Vencimiento de las claves de idempotencia** (por ejemplo, purgar las de más de 24 h con un job): hoy la tabla solo crece.
 - **Límite de intentos (rate limit) en las transferencias** (RA3), también para frenar la enumeración de cuentas por `DESTINATION_NOT_FOUND`.
+
+## Mis transferencias (cliente)
+- **Desde la pantalla:** entrá como `cliente1` y abrí **Mis transferencias** en el menú de arriba. Lista de a 10, la más reciente primero: fecha (hora de Paraguay), `****1234 → ****4321`, monto y estado (Completada, Rechazada, Reversada). Una rechazada muestra el motivo; una reversada, cuándo se reversó. Al tocar una fila se ve el detalle.
+- **Con `curl`** (sesión de `cliente1` en `cookies.txt`): `GET /api/v1/transfers?page=0&size=10` y `GET /api/v1/transfers/{id}`. Una transferencia ajena responde `404 TRANSFER_NOT_FOUND`.
+
+## Reversar una transferencia (operador)
+
+### Cómo hacerlo
+- **Desde la pantalla:** entrá como `operador1` (`Operador1!2026`) y en **Operaciones** buscá la transferencia (se listan las de las últimas 24 horas de todos los clientes, con el usuario del cliente). Presioná **Reversar**, escribí un motivo si querés (hasta 140 caracteres) y **Confirmar reversa**. «Volver» no envía nada.
+- **Con `curl`** (sesión de `operador1` en `cookies-op.txt`; el motivo es opcional):
+  ```bash
+  curl -s -b cookies-op.txt 'http://localhost:3000/api/v1/operations/transfers?page=0&size=10'
+  curl -i -b cookies-op.txt -H 'Content-Type: application/json' \
+    -d '{"reason":"Pedido del cliente"}' \
+    http://localhost:3000/api/v1/operations/transfers/<id>/reversal
+  ```
+  Responde `200` con la transferencia en estado `REVERSADA` (`reversedAt` y `reversedBy`).
+
+### Reglas
+- Solo se reversa una transferencia `COMPLETADA`, dentro de las **24 horas desde que quedó completada** (si no, `422 REVERSAL_WINDOW_EXPIRED`; una rechazada o pendiente, `422 TRANSFER_NOT_REVERSIBLE`).
+- La reversa se hace con **contra-asientos**: se debita el destino y se acredita el origen. **Nunca se borra ni se modifica un movimiento** (ADR-033).
+- Una transferencia **ya reversada** responde `409 TRANSFER_ALREADY_REVERSED` y no mueve dinero (repetir la reversa es seguro).
+- Si la cuenta de destino **no tiene saldo** para devolver el dinero: `422 REVERSAL_INSUFFICIENT_FUNDS` y no cambia nada.
+- **El límite diario se devuelve:** una transferencia reversada deja de contar para el límite del cliente.
+- Un cliente que intenta reversar recibe `403`. La reversa queda en la auditoría (`TRANSFER_REVERSED`).
 
 ## Datos de prueba para probar en local (ficticios)
 Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.

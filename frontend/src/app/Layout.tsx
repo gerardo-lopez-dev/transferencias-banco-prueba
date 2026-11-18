@@ -1,10 +1,13 @@
 import { Landmark, Loader2 } from 'lucide-react'
-import { Outlet, useNavigate } from 'react-router'
+import { NavLink, Outlet, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useLogout } from '../features/authentication/useLogout'
 import { useSession } from '../features/authentication/useSession'
 import { messageFor } from '../shared/errors'
+
+const navClass = ({ isActive }: { isActive: boolean }) =>
+  isActive ? 'font-medium text-primary underline underline-offset-4' : 'text-muted-foreground hover:text-primary'
 
 export function Layout() {
   const navigate = useNavigate()
@@ -30,6 +33,19 @@ export function Layout() {
             <Landmark className="size-5" aria-hidden="true" />
             <span className="text-lg font-semibold">Banco Prueba</span>
           </div>
+          {session?.role === 'CLIENTE' && (
+            <nav aria-label="Principal" className="flex items-center gap-4 text-sm">
+              <NavLink to="/cuentas" className={navClass}>
+                Mis cuentas
+              </NavLink>
+              <NavLink to="/transferir" className={navClass}>
+                Transferir
+              </NavLink>
+              <NavLink to="/transferencias" className={navClass}>
+                Mis transferencias
+              </NavLink>
+            </nav>
+          )}
           {session && (
             <div className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground">{session.username}</span>

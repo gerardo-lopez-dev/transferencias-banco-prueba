@@ -12,6 +12,11 @@ export const KNOWN_ERROR_CODES = [
   'SAME_ACCOUNT',
   'CURRENCY_MISMATCH',
   'SOURCE_INACTIVE',
+  'TRANSFER_NOT_FOUND',
+  'TRANSFER_ALREADY_REVERSED',
+  'REVERSAL_WINDOW_EXPIRED',
+  'TRANSFER_NOT_REVERSIBLE',
+  'REVERSAL_INSUFFICIENT_FUNDS',
 ] as const
 export type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number]
 
@@ -43,6 +48,16 @@ function messageForCode(code: KnownErrorCode): string {
       return 'La cuenta de destino tiene otra moneda.'
     case 'SOURCE_INACTIVE':
       return 'Tu cuenta de origen está inactiva.'
+    case 'TRANSFER_NOT_FOUND':
+      return 'No encontramos la transferencia.'
+    case 'TRANSFER_ALREADY_REVERSED':
+      return 'Esta transferencia ya estaba reversada.'
+    case 'REVERSAL_WINDOW_EXPIRED':
+      return 'Pasaron más de 24 horas desde que se completó.'
+    case 'TRANSFER_NOT_REVERSIBLE':
+      return 'Solo se pueden reversar transferencias completadas.'
+    case 'REVERSAL_INSUFFICIENT_FUNDS':
+      return 'La cuenta de destino no tiene saldo para devolver el dinero.'
     default: {
       const unreachable: never = code
       return unreachable
@@ -59,6 +74,11 @@ export function hasSpecificMessage(error: unknown): boolean {
 export function messageFor(error: unknown): string {
   if (error instanceof ApiError && isKnownCode(error.code)) return messageForCode(error.code)
   return GENERIC_MESSAGE
+}
+
+/** Message for the `rejectionReason` of a RECHAZADA transfer (same codes as the 422 errors). */
+export function messageForRejection(reason: string): string {
+  return isKnownCode(reason) ? messageForCode(reason) : GENERIC_MESSAGE
 }
 
 /** Shown when a transfer may or may not have been applied (timeout, network failure, 502/503/504). */
