@@ -120,6 +120,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/claims/classify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Classify the free text of a claim (RF9)
+         * @description Masks identity documents, account and card numbers, emails and phones, and classifies the masked text with an LLM. If the model is unavailable, slow, refuses or answers something invalid, the response comes from a rule-based fallback, so a valid text always gets a 200. The body has exactly `categoria`, `prioridad` and `resumen` (the keys and values fixed by the exercise); who classified is in the `X-Classifier-Source` header. The claim text is never stored or logged.
+         */
+        post: operations["classifyClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/transfers": {
         parameters: {
             query?: never;
@@ -164,6 +184,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ClaimRequest: {
+            /** @description Free text of the claim (10 to 2000 characters, ignoring leading and trailing spaces). */
+            text: string;
+        };
+        ClaimClassification: {
+            /** @enum {string} */
+            categoria: "FRAUDE" | "TRANSFERENCIA" | "TARJETA" | "CUENTA" | "OTRO";
+            /** @enum {string} */
+            prioridad: "ALTA" | "MEDIA" | "BAJA";
+            resumen: string;
+        };
         LoginRequest: {
             username: string;
             password: string;
@@ -723,6 +754,40 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["TransferNotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    classifyClaim: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Request correlation id. Ignored and regenerated if it does not match the pattern. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description The claim, classified */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    /** @description Who produced the classification: `LLM` (the model), `SIMULATED` (simulated mode, no network) or `RULES` (the fallback). */
+                    "X-Classifier-Source": "LLM" | "SIMULATED" | "RULES";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimClassification"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
         };
     };

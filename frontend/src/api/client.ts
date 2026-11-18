@@ -9,6 +9,8 @@ export type TransferPage = components['schemas']['TransferPage']
 export type OperatorTransfer = components['schemas']['OperatorTransfer']
 export type OperatorTransferPage = components['schemas']['OperatorTransferPage']
 export type ReversalRequest = components['schemas']['ReversalRequest']
+export type ClaimClassification = components['schemas']['ClaimClassification']
+export type ClaimRequest = components['schemas']['ClaimRequest']
 export type TransferRequest = components['schemas']['TransferRequest']
 
 type FieldErrors = Problem['errors']
@@ -92,6 +94,14 @@ async function toApiError(response: Response, path: string): Promise<ApiError> {
  * The browser never sees the JWT: the BFF keeps it in an HttpOnly cookie.
  */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return (await requestWithHeaders<T>(path, options)).data
+}
+
+/** Like `request`, but also returns the response headers (e.g. `X-Classifier-Source`). */
+export async function requestWithHeaders<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<{ data: T; headers: Headers }> {
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
   const init: RequestInit = {
     method: options.method ?? 'GET',
@@ -117,8 +127,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (!response.ok) throw await toApiError(response, path)
-  if (response.status === 204) return undefined as T
-  return (await response.json()) as T
+  if (response.status === 204) return { data: undefined as T, headers: response.headers }
+  return { data: (await response.json()) as T, headers: response.headers }
 }
 
 export const api = {
