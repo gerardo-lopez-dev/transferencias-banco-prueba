@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AccountDetailPage } from '../features/accounts/AccountDetailPage'
 import { AccountsPage } from '../features/accounts/AccountsPage'
+import { TransferPage } from '../features/transfers/TransferPage'
 import { LoginPage } from '../features/authentication/LoginPage'
 import { RequireRole } from '../features/authentication/RequireRole'
 import { RootRedirect } from '../features/authentication/RootRedirect'
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/cuentas', element: <AccountsPage /> },
           { path: '/cuentas/:accountId', element: <AccountDetailPage /> },
+          { path: '/transferir', element: <TransferPage /> },
         ],
       },
     ],

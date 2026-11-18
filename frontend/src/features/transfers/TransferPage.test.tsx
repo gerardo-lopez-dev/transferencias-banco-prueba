@@ -1,0 +1,269 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { Route, Routes } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import { problem, url } from '../../test/handlers'
+import { renderWithProviders } from '../../test/renderWithProviders'
+import { server } from '../../test/server'
+import { TransferPage } from './TransferPage'
+
+const pyg = { id: 'a1', maskedNumber: '****1234', currency: 'PYG', balance: '15000000', status: 'ACTIVE' }
+const usd = { id: 'a2', maskedNumber: '****5678', currency: 'USD', balance: '2500.00', status: 'ACTIVE' }
+const inactive = { id: 'a3', maskedNumber: '****9999', currency: 'PYG', balance: '0', status: 'INACTIVE' }
+
+const completed = {
+  id: '0b8f6a7e-2c3d-4e5f-8a9b-1c2d3e4f5a6b',
+  status: 'COMPLETADA',
+  sourceMaskedNumber: '****1234',
+  destinationMaskedNumber: '****4321',
+  amount: '1500000',
+  currency: 'PYG',
+  description: 'Alquiler',
+  createdAt: '2026-11-18T10:00:00Z',
+  completedAt: '2026-11-18T10:00:00Z',
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const text = (el: HTMLElement) => (el.textContent ?? '').replace(/\s/g, ' ')
+
+interface Sent {
+  key: string | null
+  body: unknown
+}
+
+/** Accounts handler plus a POST /api/v1/transfers handler that records every request and answers by `respond`. */
+function setup(respond: (call: number) => Response | Promise<Response>) {
+  const sent: Sent[] = []
+  server.use(
+    http.get(url('/api/v1/accounts'), () => HttpResponse.json([pyg, usd, inactive])),
+    http.post(url('/api/v1/transfers'), async ({ request }) => {
+      sent.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
+      return respond(sent.length)
+    }),
+  )
+  return sent
+}
+
+function renderPage(route = '/transferir?from=a1') {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/transferir" element={<TransferPage />} />
+      <Route path="/cuentas/:accountId" element={<h1>Detalle de cuenta</h1>} />
+    </Routes>,
+    { route },
+  )
+}
+
+type User = ReturnType<typeof userEvent.setup>
+
+async function fill(user: User, amount: string, destination = '2000004321', description?: string) {
+  await screen.findByRole('button', { name: 'Continuar' })
+  await user.clear(screen.getByLabelText('Número de cuenta de destino'))
+  await user.type(screen.getByLabelText('Número de cuenta de destino'), destination)
+  await user.clear(screen.getByLabelText('Monto'))
+  await user.type(screen.getByLabelText('Monto'), amount)
+  if (description) await user.type(screen.getByLabelText('Descripción (opcional)'), description)
+}
+
+async function continueAndConfirm(user: User) {
+  await user.click(screen.getByRole('button', { name: 'Continuar' }))
+  const dialog = await screen.findByRole('alertdialog')
+  await user.click(within(dialog).getByRole('button', { name: 'Confirmar' }))
+}
+
+describe('TransferPage', () => {
+  it('blocks decimals in a PYG amount and does not open the confirmation', async () => {
+    setup(() => HttpResponse.json(completed, { status: 201 }))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500,50')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(await screen.findByText(/sin decimales/)).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('lists only active accounts in the source select', async () => {
+    setup(() => HttpResponse.json(completed, { status: 201 }))
+    const user = userEvent.setup()
+    renderPage('/transferir')
+
+    await user.click(await screen.findByLabelText('Cuenta de origen'))
+    const options = await screen.findAllByRole('option')
+    expect(options.map(text)).toEqual(['****1234 · PYG · PYG 15.000.000', '****5678 · USD · USD 2.500,00'])
+    expect(screen.queryByText(/9999/)).not.toBeInTheDocument()
+  })
+
+  it('preselects the source from ?from= and shows the daily limit help', async () => {
+    setup(() => HttpResponse.json(completed, { status: 201 }))
+    renderPage('/transferir?from=a2')
+
+    expect(await screen.findByLabelText('Cuenta de origen')).toHaveTextContent('****5678 · USD')
+    expect(text(screen.getByText(/Límite diario/))).toBe('Límite diario: USD 3.000,00')
+  })
+
+  it('ignores ?from= pointing at an inactive account', async () => {
+    setup(() => HttpResponse.json(completed, { status: 201 }))
+    renderPage('/transferir?from=a3')
+    expect(await screen.findByLabelText('Cuenta de origen')).toHaveTextContent('Elegí una cuenta')
+  })
+
+  it('sends nothing when the user presses «Volver» in the confirmation', async () => {
+    const sent = setup(() => HttpResponse.json(completed, { status: 201 }))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1.500.000')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(text(dialog)).toContain('****4321')
+    expect(text(dialog)).toContain('PYG 1.500.000')
+    expect(text(dialog)).not.toContain('2000004321')
+    await user.click(within(dialog).getByRole('button', { name: 'Volver' }))
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(sent).toHaveLength(0)
+  })
+
+  it('completes a transfer: text amount, UUID key, success card', async () => {
+    const sent = setup(() => HttpResponse.json(completed, { status: 201 }))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1.500.000', '2000004321', 'Alquiler')
+    await continueAndConfirm(user)
+
+    expect(await screen.findByText('Transferencia realizada')).toBeInTheDocument()
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.key).toMatch(UUID)
+    expect(sent[0]?.body).toEqual({
+      sourceAccountId: 'a1',
+      destinationAccountNumber: '2000004321',
+      amount: '1500000',
+      description: 'Alquiler',
+    })
+    expect(typeof (sent[0]!.body as { amount: unknown }).amount).toBe('string')
+    expect(screen.getByText('****4321')).toBeInTheDocument()
+    expect(screen.getByText('****1234')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver movimientos' })).toHaveAttribute('href', '/cuentas/a1')
+    expect(screen.getByRole('button', { name: 'Nueva transferencia' })).toBeInTheDocument()
+  })
+
+  it('normalises a USD amount with a comma to text with a dot', async () => {
+    const sent = setup(() => HttpResponse.json({ ...completed, currency: 'USD', amount: '10.50' }, { status: 201 }))
+    const user = userEvent.setup()
+    renderPage('/transferir?from=a2')
+
+    await fill(user, '10,5')
+    await continueAndConfirm(user)
+
+    await screen.findByText('Transferencia realizada')
+    expect(sent[0]?.body).toMatchObject({ amount: '10.50' })
+  })
+
+  it('shows «Saldo insuficiente.» on 422 INSUFFICIENT_FUNDS', async () => {
+    setup(() =>
+      HttpResponse.json(
+        { status: 422, code: 'INSUFFICIENT_FUNDS', detail: 'x', correlationId: 'c1', transferId: 'tr-1' },
+        { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+      ),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '99000000')
+    await continueAndConfirm(user)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Saldo insuficiente.')
+    expect(alert).toHaveTextContent('tr-1')
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+  })
+
+  it('shows the daily limit message on 422 DAILY_LIMIT_EXCEEDED', async () => {
+    setup(() => problem(422, 'DAILY_LIMIT_EXCEEDED'))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1000')
+    await continueAndConfirm(user)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Superaste el límite diario de transferencias para esta moneda.',
+    )
+  })
+
+  it('retries a timeout with the SAME key and body, and succeeds', async () => {
+    const sent = setup((call) =>
+      call === 1 ? problem(504, 'UPSTREAM_TIMEOUT') : HttpResponse.json(completed, { status: 201 }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await continueAndConfirm(user)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      'No pudimos confirmar la transferencia. Podés reintentar: no se va a debitar dos veces.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByText('Transferencia realizada')).toBeInTheDocument()
+    expect(sent).toHaveLength(2)
+    expect(sent[1]?.key).toBe(sent[0]?.key)
+    expect(sent[1]?.body).toEqual(sent[0]?.body)
+  })
+
+  it('keeps the key when the user resubmits identical data after a timeout', async () => {
+    const sent = setup((call) =>
+      call === 1 ? problem(503, 'UPSTREAM_UNAVAILABLE') : HttpResponse.json(completed, { status: 201 }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await continueAndConfirm(user)
+    await screen.findByRole('button', { name: 'Reintentar' })
+    await continueAndConfirm(user)
+
+    await screen.findByText('Transferencia realizada')
+    expect(sent[1]?.key).toBe(sent[0]?.key)
+  })
+
+  it('uses a NEW key for a new attempt after a definitive error', async () => {
+    const sent = setup((call) =>
+      call === 1 ? problem(422, 'INSUFFICIENT_FUNDS') : HttpResponse.json(completed, { status: 201 }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '99000000')
+    await continueAndConfirm(user)
+    await screen.findByText('Saldo insuficiente.')
+
+    await fill(user, '1000')
+    await continueAndConfirm(user)
+
+    await screen.findByText('Transferencia realizada')
+    expect(sent).toHaveLength(2)
+    expect(sent[0]?.key).toMatch(UUID)
+    expect(sent[1]?.key).toMatch(UUID)
+    expect(sent[1]?.key).not.toBe(sent[0]?.key)
+  })
+
+  it('shows the generic message with the correlation id on an unexpected error', async () => {
+    setup(() => problem(500, 'INTERNAL_ERROR'))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1000')
+    await continueAndConfirm(user)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Ocurrió un error inesperado')
+    expect(alert).toHaveTextContent('Código de seguimiento: test-correlation-id')
+  })
+})
