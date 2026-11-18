@@ -12,6 +12,8 @@ export class ApiError extends Error {
   readonly detail: string
   readonly correlationId: string | undefined
   readonly errors: FieldErrors
+  /** Request path that failed (e.g. `/api/v1/accounts`), when known. */
+  readonly path: string | undefined
 
   constructor(init: {
     status: number
@@ -19,6 +21,7 @@ export class ApiError extends Error {
     detail: string
     correlationId?: string | undefined
     errors?: FieldErrors
+    path?: string | undefined
   }) {
     super(init.detail)
     this.name = 'ApiError'
@@ -27,6 +30,7 @@ export class ApiError extends Error {
     this.detail = init.detail
     this.correlationId = init.correlationId
     this.errors = init.errors
+    this.path = init.path
   }
 }
 
@@ -43,7 +47,7 @@ function isProblem(value: unknown): value is Problem {
   return typeof v.status === 'number' && typeof v.code === 'string'
 }
 
-async function toApiError(response: Response): Promise<ApiError> {
+async function toApiError(response: Response, path: string): Promise<ApiError> {
   const contentType = response.headers.get('content-type') ?? ''
   if (contentType.includes('application/problem+json')) {
     try {
@@ -55,6 +59,7 @@ async function toApiError(response: Response): Promise<ApiError> {
           detail: data.detail,
           correlationId: data.correlationId,
           errors: data.errors,
+          path,
         })
       }
     } catch {
@@ -65,6 +70,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     status: response.status,
     code: 'UNEXPECTED_RESPONSE',
     detail: response.statusText || 'Unexpected response',
+    path,
   })
 }
 
@@ -90,10 +96,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     response = await fetch(path, init)
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
-    throw new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: 'Network error' })
+    throw new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: 'Network error', path })
   }
 
-  if (!response.ok) throw await toApiError(response)
+  if (!response.ok) throw await toApiError(response, path)
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
