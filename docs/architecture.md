@@ -10,7 +10,7 @@ Navegador ──► BFF (Node + TypeScript, Fastify) ──► API (Java 21 + Sp
 
 | Carpeta | Qué es |
 |---|---|
-| `frontend/` | SPA en React 19 + TypeScript + Mantine. Solo habla con el BFF, por rutas relativas (`/bff`, `/api`) |
+| `frontend/` | SPA en React 19 + TypeScript + shadcn/ui + Tailwind. Solo habla con el BFF, por rutas relativas (`/bff`, `/api`) |
 | `bff/` | *Backend for Frontend*: administra la sesión en una cookie `HttpOnly` cifrada y reenvía `/api/*` al backend, agregando el JWT |
 | `backend/` | API REST en Java con **arquitectura hexagonal**, la explicada abajo |
 | `api/` | Contratos OpenAPI: `openapi.yaml` (API) y `bff.openapi.yaml` (BFF). Se escriben **antes** que el código (API first) |
