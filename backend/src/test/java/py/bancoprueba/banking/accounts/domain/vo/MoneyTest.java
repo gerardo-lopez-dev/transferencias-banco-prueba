@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 
 import org.junit.jupiter.api.Test;
 
+import py.bancoprueba.banking.accounts.domain.exception.CurrencyMismatchException;
 import py.bancoprueba.banking.accounts.domain.exception.InvalidMoneyException;
 
 class MoneyTest {
@@ -59,6 +60,41 @@ class MoneyTest {
 	void rejectsNulls() {
 		assertThatThrownBy(() -> new Money(null, Currency.PYG)).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> new Money(BigDecimal.ONE, null)).isInstanceOf(NullPointerException.class);
+	}
+
+
+	@Test
+	void plusAndMinusKeepTheScaleOfTheCurrency() {
+		assertThat(new Money(new BigDecimal("1.10"), Currency.USD).plus(new Money(new BigDecimal("2.20"), Currency.USD))
+			.amount().toPlainString()).isEqualTo("3.30");
+		assertThat(new Money(new BigDecimal("10"), Currency.PYG).minus(new Money(new BigDecimal("4"), Currency.PYG))
+			.amount().toPlainString()).isEqualTo("6");
+	}
+
+	@Test
+	void minusBelowZeroIsRejected() {
+		assertThatThrownBy(() -> new Money(BigDecimal.ONE, Currency.PYG).minus(new Money(BigDecimal.TEN, Currency.PYG)))
+			.isInstanceOf(InvalidMoneyException.class);
+	}
+
+	@Test
+	void differentCurrenciesCannotBeCombinedOrCompared() {
+		Money guaranies = new Money(BigDecimal.ONE, Currency.PYG);
+		Money dollars = new Money(BigDecimal.ONE, Currency.USD);
+		assertThatThrownBy(() -> guaranies.plus(dollars)).isInstanceOf(CurrencyMismatchException.class);
+		assertThatThrownBy(() -> guaranies.minus(dollars)).isInstanceOf(CurrencyMismatchException.class);
+		assertThatThrownBy(() -> guaranies.isLessThan(dollars)).isInstanceOf(CurrencyMismatchException.class);
+	}
+
+	@Test
+	void comparisons() {
+		Money one = new Money(BigDecimal.ONE, Currency.PYG);
+		Money two = new Money(new BigDecimal("2"), Currency.PYG);
+		assertThat(one.isLessThan(two)).isTrue();
+		assertThat(two.isGreaterThan(one)).isTrue();
+		assertThat(one.isGreaterThan(one)).isFalse();
+		assertThat(one.isLessThan(one)).isFalse();
+		assertThat(new Money(BigDecimal.ZERO, Currency.PYG).isZero()).isTrue();
 	}
 
 }

@@ -24,8 +24,14 @@ banking:
       - authentication
       - accounts
       - audit
+      - transfers
     # Fictitious seed data runs everywhere except prod (ADR-017).
     seed-enabled: true
+  transfers:
+    # Most a customer may transfer per currency and business day (Paraguay time). Not secret: same in every environment.
+    daily-limit:
+      pyg: 20000000
+      usd: 3000.00
   jwt:
     # base64, >= 32 bytes (openssl rand -base64 48). No default: empty fails the startup (JwtProperties).
     secret: ${JWT_SECRET:}

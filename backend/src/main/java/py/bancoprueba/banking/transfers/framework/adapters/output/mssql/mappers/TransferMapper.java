@@ -1,0 +1,47 @@
+package py.bancoprueba.banking.transfers.framework.adapters.output.mssql.mappers;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+
+import py.bancoprueba.banking.accounts.domain.vo.Currency;
+import py.bancoprueba.banking.accounts.domain.vo.Money;
+import py.bancoprueba.banking.transfers.domain.entity.Transfer;
+import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
+import py.bancoprueba.banking.transfers.domain.vo.TransferStatus;
+import py.bancoprueba.banking.transfers.framework.adapters.output.mssql.data.TransferData;
+
+/** Maps the persistence model ({@link TransferData}) to the domain {@link Transfer} and back. */
+public final class TransferMapper {
+
+	private TransferMapper() {
+	}
+
+	public static Transfer toDomain(TransferData data) {
+		return new Transfer(data.getId(), data.getCustomerId(), data.getSourceAccountId(),
+				data.getDestinationAccountId(), data.getDestinationLast4(),
+				new Money(data.getAmount(), Currency.valueOf(data.getCurrency())), data.getDescription(),
+				TransferStatus.valueOf(data.getStatus()),
+				data.getRejectionReason() == null ? null : RejectionReason.valueOf(data.getRejectionReason()),
+				data.getCreatedAt().toInstant(ZoneOffset.UTC),
+				data.getCompletedAt() == null ? null : data.getCompletedAt().toInstant(ZoneOffset.UTC));
+	}
+
+	public static TransferData toData(Transfer transfer) {
+		return new TransferData(transfer.id(), transfer.customerId(), transfer.sourceAccountId(),
+				transfer.destinationAccountId(), transfer.destinationLast4(), transfer.amount().amount(),
+				transfer.amount().currency().name(), transfer.description(), transfer.status().name(),
+				reason(transfer), utc(transfer.createdAt()), transfer.completedAt() == null ? null : utc(transfer.completedAt()));
+	}
+
+	public static String reason(Transfer transfer) {
+		return transfer.rejectionReason() == null ? null : transfer.rejectionReason().name();
+	}
+
+	/** DATETIME2(3) keeps milliseconds: the instant is cut to them, in UTC. */
+	public static LocalDateTime utc(Instant instant) {
+		return LocalDateTime.ofInstant(instant.truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
+	}
+
+}

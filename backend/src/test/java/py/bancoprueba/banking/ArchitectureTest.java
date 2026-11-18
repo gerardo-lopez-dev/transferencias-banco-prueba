@@ -64,7 +64,7 @@ class ArchitectureTest {
 			.should().notDependOnEachOther()
 			.ignoreDependency(
 					resideInAnyPackage("py.bancoprueba.banking.authentication..", "py.bancoprueba.banking.accounts..",
-							"py.bancoprueba.banking.audit.."),
+							"py.bancoprueba.banking.audit..", "py.bancoprueba.banking.transfers.."),
 					resideInAPackage("py.bancoprueba.banking.shared.."))
 			.allowEmptyShould(true)
 			.because("a module must not use the framework hexagon of another module (shared code is the exception)");
@@ -94,4 +94,25 @@ class ArchitectureTest {
 			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.authentication.framework..")
 			.allowEmptyShould(true)
 			.because("a module talks to another one only through its application.usecases interfaces");
+
+	@ArchTest
+	static final ArchRule transfers_only_uses_use_cases_of_other_modules = noClasses()
+			.that().resideInAPackage("py.bancoprueba.banking.transfers..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.accounts.application.ports..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.accounts.framework..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.application.ports..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit.framework..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.authentication.application.ports..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.authentication.framework..")
+			.allowEmptyShould(true)
+			.because("a module talks to another one only through its application.usecases interfaces "
+					+ "(the value objects and entities of its domain, like Money, are the shared language)");
+
+	@ArchTest
+	static final ArchRule earlier_modules_do_not_know_transfers = noClasses()
+			.that().resideInAnyPackage("py.bancoprueba.banking.authentication..", "py.bancoprueba.banking.accounts..",
+					"py.bancoprueba.banking.audit..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.transfers..")
+			.allowEmptyShould(true)
+			.because("dependencies go only to earlier modules: authentication -> accounts -> audit -> transfers (CONSTITUTION §III.5)");
 }

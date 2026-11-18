@@ -3,11 +3,12 @@ package py.bancoprueba.banking.accounts.application.ports.output;
 import java.time.Instant;
 import java.util.UUID;
 
+import py.bancoprueba.banking.accounts.domain.entity.LedgerEntry;
 import py.bancoprueba.banking.accounts.domain.vo.Currency;
 import py.bancoprueba.banking.accounts.domain.vo.EntryPage;
 import py.bancoprueba.banking.accounts.domain.vo.PageRequest;
 
-/** Outbound port: ledger entry storage (read side; the entries are written with the transfers, EP-05). */
+/** Outbound port: ledger entry storage (the entries are only inserted, never changed: CONSTITUTION §I.3). */
 public interface LedgerEntryOutputPort {
 
 	/**
@@ -19,5 +20,9 @@ public interface LedgerEntryOutputPort {
 	 */
 	EntryPage findPage(UUID accountId, Currency currency, Instant fromInclusive, Instant toExclusive,
 			PageRequest pageRequest);
+
+
+	/** Inserts one entry, in the current transaction. It needs {@code counterpartyAccountId} when the entry has a counterpart. */
+	void append(LedgerEntry entry);
 
 }

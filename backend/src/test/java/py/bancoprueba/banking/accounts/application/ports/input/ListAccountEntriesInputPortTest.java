@@ -18,6 +18,7 @@ import py.bancoprueba.banking.accounts.application.ports.output.AccountAccessAud
 import py.bancoprueba.banking.accounts.application.ports.output.AccountOutputPort;
 import py.bancoprueba.banking.accounts.application.ports.output.LedgerEntryOutputPort;
 import py.bancoprueba.banking.accounts.domain.entity.Account;
+import py.bancoprueba.banking.accounts.domain.entity.LedgerEntry;
 import py.bancoprueba.banking.accounts.domain.exception.AccountNotFoundException;
 import py.bancoprueba.banking.accounts.domain.vo.AccountNumber;
 import py.bancoprueba.banking.accounts.domain.vo.AccountStatus;
@@ -126,6 +127,21 @@ class ListAccountEntriesInputPortTest {
 			return List.of(anaUsd, carlos).stream().filter(a -> a.id().equals(accountId)).findFirst();
 		}
 
+		@Override
+		public Optional<Account> findByNumber(AccountNumber number) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public List<Account> lockInOrder(List<UUID> idsInLockOrder) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public void updateBalance(Account account) {
+			throw new UnsupportedOperationException();
+		}
+
 	}
 
 	private static final class FakeEntries implements LedgerEntryOutputPort {
@@ -141,6 +157,11 @@ class ListAccountEntriesInputPortTest {
 		private Instant to;
 
 		private PageRequest pageRequest;
+
+		@Override
+		public void append(LedgerEntry entry) {
+			throw new UnsupportedOperationException();
+		}
 
 		@Override
 		public EntryPage findPage(UUID accountId, Currency currency, Instant fromInclusive, Instant toExclusive,
