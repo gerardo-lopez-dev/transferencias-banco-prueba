@@ -20,6 +20,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 import jakarta.servlet.http.HttpServletRequest;
+import py.bancoprueba.banking.authentication.domain.InvalidCredentialsException;
 
 /**
  * Turns every exception into {@code application/problem+json} without stack traces or internals.
@@ -57,6 +58,12 @@ public class GlobalExceptionHandler {
 	ResponseEntity<ProblemDetail> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
 			HttpServletRequest request) {
 		return badRequest(List.of(new Problems.FieldError(ex.getName(), "Valor con formato inválido.")), request);
+	}
+
+	@ExceptionHandler(InvalidCredentialsException.class)
+	ResponseEntity<ProblemDetail> handleInvalidCredentials(HttpServletRequest request) {
+		return respond(Problems.of(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Credenciales inválidas",
+				"Usuario o contraseña inválidos.", request));
 	}
 
 	@ExceptionHandler(Exception.class)
