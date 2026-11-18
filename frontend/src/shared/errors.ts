@@ -1,7 +1,18 @@
 import { ApiError } from '../api/client'
 
 /** Error codes the UI knows how to explain. Anything else gets the generic message. */
-export const KNOWN_ERROR_CODES = ['INVALID_CREDENTIALS', 'UPSTREAM_UNAVAILABLE', 'NETWORK_ERROR'] as const
+export const KNOWN_ERROR_CODES = [
+  'INVALID_CREDENTIALS',
+  'UPSTREAM_UNAVAILABLE',
+  'NETWORK_ERROR',
+  'INSUFFICIENT_FUNDS',
+  'DAILY_LIMIT_EXCEEDED',
+  'DESTINATION_NOT_FOUND',
+  'DESTINATION_INACTIVE',
+  'SAME_ACCOUNT',
+  'CURRENCY_MISMATCH',
+  'SOURCE_INACTIVE',
+] as const
 export type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number]
 
 function isKnownCode(code: string): code is KnownErrorCode {
@@ -18,6 +29,20 @@ function messageForCode(code: KnownErrorCode): string {
     case 'UPSTREAM_UNAVAILABLE':
     case 'NETWORK_ERROR':
       return CONNECTION_MESSAGE
+    case 'INSUFFICIENT_FUNDS':
+      return 'Saldo insuficiente.'
+    case 'DAILY_LIMIT_EXCEEDED':
+      return 'Superaste el límite diario de transferencias para esta moneda.'
+    case 'DESTINATION_NOT_FOUND':
+      return 'No encontramos la cuenta de destino.'
+    case 'DESTINATION_INACTIVE':
+      return 'La cuenta de destino está inactiva.'
+    case 'SAME_ACCOUNT':
+      return 'No podés transferir a la misma cuenta.'
+    case 'CURRENCY_MISMATCH':
+      return 'La cuenta de destino tiene otra moneda.'
+    case 'SOURCE_INACTIVE':
+      return 'Tu cuenta de origen está inactiva.'
     default: {
       const unreachable: never = code
       return unreachable
@@ -25,8 +50,34 @@ function messageForCode(code: KnownErrorCode): string {
   }
 }
 
+/** True when the UI has a specific message for this error (otherwise it shows the generic one). */
+export function hasSpecificMessage(error: unknown): boolean {
+  return error instanceof ApiError && isKnownCode(error.code)
+}
+
 /** User-facing Spanish message for an error. Maps by `code`, never by message text. */
 export function messageFor(error: unknown): string {
   if (error instanceof ApiError && isKnownCode(error.code)) return messageForCode(error.code)
   return GENERIC_MESSAGE
+}
+
+/** Shown when a transfer may or may not have been applied (timeout, network failure, 502/503/504). */
+export const TRANSFER_UNCERTAIN_MESSAGE =
+  'No pudimos confirmar la transferencia. Podés reintentar: no se va a debitar dos veces.'
+
+/**
+ * True when the outcome of a money mutation is unknown, so the same request (same idempotency key)
+ * may be resent. Definitive answers (400, 404, 422...) are not uncertain.
+ */
+export function isUncertainOutcome(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    return error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504
+  }
+  if (error instanceof DOMException) return error.name === 'TimeoutError' || error.name === 'AbortError'
+  return error instanceof TypeError
+}
+
+/** Message for a failed transfer: the timeout text when the outcome is uncertain, else by `code`. */
+export function transferErrorMessage(error: unknown): string {
+  return isUncertainOutcome(error) ? TRANSFER_UNCERTAIN_MESSAGE : messageFor(error)
 }

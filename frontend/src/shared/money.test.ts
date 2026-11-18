@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney } from './money'
+import { formatMoney, maskNumber, normalizeAmount } from './money'
 
 // Intl uses a non-breaking space between the code and the number: normalise it for the asserts.
 const plain = (text: string) => text.replace(/\s/g, ' ')
@@ -15,5 +15,42 @@ describe('formatMoney', () => {
 
   it('keeps every digit of a value a double cannot represent (no float)', () => {
     expect(plain(formatMoney('12345678901234567.89', 'USD'))).toBe('USD 12.345.678.901.234.567,89')
+  })
+})
+
+describe('normalizeAmount', () => {
+  it.each([
+    ['1500000', 'PYG', '1500000'],
+    ['1.500.000', 'PYG', '1500000'],
+    ['007', 'PYG', '7'],
+    ['10', 'USD', '10.00'],
+    ['10,5', 'USD', '10.50'],
+    ['10.25', 'USD', '10.25'],
+    ['0,50', 'USD', '0.50'],
+  ] as const)('normalises %s (%s) to %s', (input, currency, expected) => {
+    expect(normalizeAmount(input, currency)).toBe(expected)
+  })
+
+  it.each([
+    ['1500,50', 'PYG'],
+    ['', 'PYG'],
+    ['0', 'PYG'],
+    ['-5', 'PYG'],
+    ['abc', 'USD'],
+    ['10,555', 'USD'],
+    ['0,00', 'USD'],
+    ['1e3', 'USD'],
+  ] as const)('rejects %s (%s)', (input, currency) => {
+    expect(normalizeAmount(input, currency)).toBeNull()
+  })
+
+  it('keeps every digit of a huge amount (never goes through number)', () => {
+    expect(normalizeAmount('12345678901234567890', 'PYG')).toBe('12345678901234567890')
+  })
+})
+
+describe('maskNumber', () => {
+  it('shows only the last four digits', () => {
+    expect(maskNumber('2000004321')).toBe('****4321')
   })
 })

@@ -4,6 +4,8 @@ export type Problem = components['schemas']['Problem']
 export type Account = components['schemas']['Account']
 export type LedgerEntry = components['schemas']['LedgerEntry']
 export type LedgerEntryPage = components['schemas']['LedgerEntryPage']
+export type Transfer = components['schemas']['Transfer']
+export type TransferRequest = components['schemas']['TransferRequest']
 
 type FieldErrors = Problem['errors']
 
@@ -14,6 +16,8 @@ export class ApiError extends Error {
   readonly detail: string
   readonly correlationId: string | undefined
   readonly errors: FieldErrors
+  /** Id of the recorded RECHAZADA transfer, when the API sends it (422 rejections). */
+  readonly transferId: string | undefined
   /** Request path that failed (e.g. `/api/v1/accounts`), when known. */
   readonly path: string | undefined
 
@@ -23,6 +27,7 @@ export class ApiError extends Error {
     detail: string
     correlationId?: string | undefined
     errors?: FieldErrors
+    transferId?: string | undefined
     path?: string | undefined
   }) {
     super(init.detail)
@@ -32,6 +37,7 @@ export class ApiError extends Error {
     this.detail = init.detail
     this.correlationId = init.correlationId
     this.errors = init.errors
+    this.transferId = init.transferId
     this.path = init.path
   }
 }
@@ -61,6 +67,7 @@ async function toApiError(response: Response, path: string): Promise<ApiError> {
           detail: data.detail,
           correlationId: data.correlationId,
           errors: data.errors,
+          transferId: data.transferId,
           path,
         })
       }
@@ -98,6 +105,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     response = await fetch(path, init)
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
+    // `AbortSignal.timeout` rejects with a TimeoutError: the outcome is unknown, like a network failure.
+    if (cause instanceof DOMException && cause.name === 'TimeoutError') {
+      throw new ApiError({ status: 0, code: 'REQUEST_TIMEOUT', detail: 'Request timed out', path })
+    }
     throw new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: 'Network error', path })
   }
 
