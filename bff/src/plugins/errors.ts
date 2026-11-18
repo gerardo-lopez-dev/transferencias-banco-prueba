@@ -1,5 +1,5 @@
 import fp from 'fastify-plugin';
-import { sendProblem } from '../problem.js';
+import { sendProblem } from '../shared/problem.js';
 
 /** Every BFF-originated error leaves as problem+json with `code` and `correlationId`. */
 export default fp<{ spaFallback?: boolean }>(async (app, options) => {

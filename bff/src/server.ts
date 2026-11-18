@@ -1,5 +1,5 @@
 import { buildApp } from './app.js';
-import { loadConfigOrExit } from './config.js';
+import { loadConfigOrExit } from './config/env.js';
 
 const config = loadConfigOrExit();
 const app = await buildApp(config);

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/config.js';
+import { loadConfig } from '../src/config/env.js';
 
 const config = loadConfig({
   BFF_PORT: '3000',
@@ -72,8 +72,8 @@ describe('BFF cross-cutting plugins', () => {
       payload: 'a=1',
     });
     expect(form.statusCode).toBe(415);
-    const del = await app.inject({ method: 'DELETE', url: '/bff/session' });
-    expect(del.statusCode).toBe(404); // passed CSRF, no route yet
+    const del = await app.inject({ method: 'DELETE', url: '/bff/unknown' });
+    expect(del.statusCode).toBe(404); // passed CSRF, no such route
     expect(del.headers['content-type']).toContain('application/problem+json');
   });
 });
