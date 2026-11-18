@@ -13,6 +13,9 @@ export default fp<{ config: Config }>(async (app, { config }) => {
     prefix: '/api',
     rewritePrefix: '/api',
     replyOptions: {
+      // Per-request upstream timeout (overrides undici headersTimeout/bodyTimeout). On expiry
+      // reply-from raises a 504 error that the errors plugin maps to UPSTREAM_TIMEOUT (T6).
+      timeout: config.apiTimeoutMs,
       // The API rejected the token (expired or revoked): drop the session so the cookie expires,
       // and pass the 401 through to the browser.
       onResponse: (request, reply, res) => {

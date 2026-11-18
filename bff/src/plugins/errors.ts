@@ -16,11 +16,23 @@ export default fp<{ spaFallback?: boolean }>(async (app, options) => {
       typeof error === 'object' && error !== null && 'statusCode' in error && typeof error.statusCode === 'number'
         ? error.statusCode
         : 500;
+    // A refused/reset connection arrives either wrapped by reply-from (as `cause`) or as the raw network error.
+    const codeOf = (e: unknown): unknown => (typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined);
+    const causeCode = codeOf(typeof error === 'object' && error !== null && 'cause' in error ? error.cause : undefined) ?? codeOf(error);
+    const upstreamDown = causeCode === 'ECONNREFUSED' || causeCode === 'ECONNRESET' || causeCode === 'UND_ERR_SOCKET';
+    if (upstreamDown) {
+      request.log.warn({ code: causeCode }, 'upstream connection failed');
+      return sendProblem(request, reply, 502, 'UPSTREAM_UNAVAILABLE', 'Servicio no disponible', 'El servicio no está disponible. Intentá de nuevo en unos minutos.');
+    }
     if (status >= 500 && ![502, 503, 504].includes(status)) {
       request.log.error({ err: error }, 'unhandled error');
       return sendProblem(request, reply, 500, 'INTERNAL_ERROR', 'Error interno', 'Ocurrió un error inesperado.');
     }
-    if (status === 502 || status === 503 || status === 504) {
+    // reply-from raises 504 for header/body/connect timeouts. The session is left untouched.
+    if (status === 504) {
+      return sendProblem(request, reply, 504, 'UPSTREAM_TIMEOUT', 'Tiempo de espera agotado', 'La operación tardó demasiado en responder.');
+    }
+    if (status === 502 || status === 503) {
       return sendProblem(request, reply, 502, 'UPSTREAM_UNAVAILABLE', 'Servicio no disponible', 'El servicio no está disponible. Intentá de nuevo en unos minutos.');
     }
     return sendProblem(request, reply, status, 'INVALID_REQUEST', 'Solicitud inválida', 'La solicitud no es válida.');

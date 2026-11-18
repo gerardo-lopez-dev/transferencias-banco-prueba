@@ -8,7 +8,11 @@ const envSchema = z.object({
   // No default on purpose: the cookie flag must be an explicit decision per environment.
   BFF_COOKIE_SECURE: z.enum(['true', 'false']),
   FRONTEND_DIST: z.string().min(1).optional(),
+  // Upstream timeout. Default (10000) is applied in loadConfig only outside production (CONSTITUTION §V-ter).
+  API_TIMEOUT_MS: z.coerce.number().int().positive(),
 });
+
+const LOCAL_DEFAULT_API_TIMEOUT_MS = '10000';
 
 export interface Config {
   port: number;
@@ -16,6 +20,7 @@ export interface Config {
   sessionKey: Buffer;
   cookieSecure: boolean;
   frontendDist: string | undefined;
+  apiTimeoutMs: number;
 }
 
 export class ConfigError extends Error {
@@ -29,6 +34,10 @@ export class ConfigError extends Error {
 export function loadConfig(env: Record<string, string | undefined>): Config {
   // Treat empty strings as missing (e.g. `FRONTEND_DIST=` in a .env file).
   const cleaned = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ''));
+  // Defaults only outside production; in production a missing API_TIMEOUT_MS fails fast.
+  if (cleaned['NODE_ENV'] !== 'production' && cleaned['API_TIMEOUT_MS'] === undefined) {
+    cleaned['API_TIMEOUT_MS'] = LOCAL_DEFAULT_API_TIMEOUT_MS;
+  }
   const result = envSchema.safeParse(cleaned);
   if (!result.success) {
     const names = new Set(result.error.issues.map((i) => String(i.path[0])));
@@ -41,6 +50,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     sessionKey: Buffer.from(e.BFF_SESSION_KEY, 'hex'),
     cookieSecure: e.BFF_COOKIE_SECURE === 'true',
     frontendDist: e.FRONTEND_DIST,
+    apiTimeoutMs: e.API_TIMEOUT_MS,
   };
 }
 

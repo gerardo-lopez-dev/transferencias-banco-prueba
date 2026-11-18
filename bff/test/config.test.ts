@@ -30,6 +30,17 @@ describe('loadConfig', () => {
     expect(() => loadConfig(rest)).toThrow('BFF_COOKIE_SECURE');
   });
 
+  it('defaults API_TIMEOUT_MS to 10000 outside production', () => {
+    expect(loadConfig(valid).apiTimeoutMs).toBe(10000);
+    expect(loadConfig({ ...valid, API_TIMEOUT_MS: '250' }).apiTimeoutMs).toBe(250);
+  });
+
+  it('requires API_TIMEOUT_MS in production and rejects non-positive values', () => {
+    expect(() => loadConfig({ ...valid, NODE_ENV: 'production' })).toThrow('API_TIMEOUT_MS');
+    expect(() => loadConfig({ ...valid, API_TIMEOUT_MS: '0' })).toThrow('API_TIMEOUT_MS');
+    expect(loadConfig({ ...valid, NODE_ENV: 'production', API_TIMEOUT_MS: '5000' }).apiTimeoutMs).toBe(5000);
+  });
+
   it('returns typed config for a valid env', () => {
     const cfg = loadConfig({ ...valid, FRONTEND_DIST: '../frontend/dist' });
     expect(cfg.port).toBe(3000);
