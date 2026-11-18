@@ -56,6 +56,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the ledger entries of an account of the authenticated customer
+         * @description Entries are ordered from the most recent to the oldest (`occurredAt` desc, then `id` desc). `from` and `to` are inclusive calendar days in Paraguay time (America/Asuncion).
+         */
+        get: operations["listAccountEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -85,6 +105,33 @@ export interface components {
             balance: string;
             /** @enum {string} */
             status: "ACTIVE" | "INACTIVE";
+        };
+        LedgerEntryPage: {
+            items: components["schemas"]["LedgerEntry"][];
+            /** @description Page number, starting at 0. */
+            page: number;
+            size: number;
+            /** Format: int64 */
+            totalItems: number;
+            totalPages: number;
+        };
+        LedgerEntry: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description UTC instant.
+             */
+            occurredAt: string;
+            /** @enum {string} */
+            type: "DEBIT" | "CREDIT";
+            /** @description Always greater than zero, with the scale of the account currency. Text, never a JSON number. */
+            amount: string;
+            /** @description Balance of the account after this entry. */
+            balanceAfter: string;
+            description: string;
+            /** @description Masked number of the other account, or null when there is none. */
+            counterpartyMaskedNumber: string | null;
         };
         /** @description Problem Details (RFC 9457) with stable business code and correlation id. */
         Problem: {
@@ -142,7 +189,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Resource not found (also returned for resources owned by another customer) */
+        /** @description The account does not exist or belongs to another customer. Both cases return the same body with code ACCOUNT_NOT_FOUND, so a customer cannot learn which accounts exist. */
         NotFound: {
             headers: {
                 "X-Correlation-Id": components["headers"]["CorrelationId"];
@@ -276,6 +323,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Account"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAccountEntries: {
+        parameters: {
+            query?: {
+                /** @description First day to include (inclusive, Paraguay time). */
+                from?: string;
+                /** @description Last day to include (inclusive, Paraguay time). Must not be before `from`. */
+                to?: string;
+                /** @description Page number, starting at 0. */
+                page?: number;
+                /** @description Page size. */
+                size?: number;
+            };
+            header?: {
+                /** @description Request correlation id. Ignored and regenerated if it does not match the pattern. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of ledger entries */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerEntryPage"];
                 };
             };
             400: components["responses"]["BadRequest"];
