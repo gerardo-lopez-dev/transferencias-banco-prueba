@@ -15,6 +15,7 @@ SPA en **React 19 + TypeScript + Vite + shadcn/ui + Tailwind CSS 4** (ADR-028). 
 | `/transferir` | CLIENTE | «Transferir» (`?from=<accountId>` preselecciona el origen): formulario, confirmación y resultado. Se llega con el botón «Transferir» de «Mis cuentas» y del detalle de la cuenta. Ver «Transferencias» abajo |
 | `/transferencias` | CLIENTE | «Mis transferencias»: tabla de a 10 (página en la URL `?page`) con fecha en hora de Paraguay, `****1234 → ****4321`, monto, estado (badge) y, debajo, el motivo del rechazo o «Reversada el …». Cada fila lleva al detalle. Estados de carga, vacío y error con «Código de seguimiento» |
 | `/transferencias/:id` | CLIENTE | Detalle de una transferencia: monto, cuentas enmascaradas, descripción, fechas (creada, completada, reversada), quién la reversó y el motivo del rechazo. Un 404 muestra «No encontramos la transferencia.» |
+| `/avisos` | CLIENTE | «Avisos»: los últimos 20 avisos del cliente (`GET /api/v1/notifications?size=20`), del más nuevo al más viejo, cada uno con su fecha en hora de Paraguay y el mensaje (por ejemplo «Recibiste PYG 1.500.000 de ****1234.»). Se vuelve a pedir cada vez que se entra a la pantalla y después de una transferencia (el aviso nace unos segundos después, cuando el relay del outbox lo publica). Estados de carga, vacío («No tenés avisos.») y error con «Código de seguimiento» |
 | `/operaciones` | OPERADOR | «Operaciones»: transferencias de las últimas 24 horas de todos los clientes (de a 10). El botón **Reversar** aparece solo si la API marca `reversible`; abre un `AlertDialog` con el resumen y un motivo opcional (hasta 140). Éxito → aviso «Transferencia reversada.»; 409 → aviso «Esta transferencia ya estaba reversada.» (la lista se refresca); 422 → el mensaje dentro del diálogo |
 | `/` | Con sesión | Redirige a la pantalla del rol |
 
@@ -29,6 +30,7 @@ src/
 │   ├── authentication/   LoginPage, RequireRole, useSession / useLogin / useLogout
 │   ├── accounts/         Mis cuentas y detalle: useAccounts, useAccount, useAccountEntries, AccountCard, AccountDetailPage, DateRangePicker
 │   ├── transfers/        TransferPage (formulario, confirmación, resultado) y useTransfer (`api.ts`)
+│   ├── notifications/    Avisos: useNotifications (`api.ts`) y NotificationsPage
 │   └── operations/       Operaciones
 ├── components/ui/        componentes de shadcn/ui (los genera su CLI y quedan en el repo: código propio)
 ├── lib/                  utils.ts: `cn()` para combinar clases de Tailwind
