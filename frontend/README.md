@@ -13,7 +13,9 @@ SPA en **React 19 + TypeScript + Vite + shadcn/ui + Tailwind CSS 4** (ADR-028). 
 | `/cuentas` | CLIENTE | «Mis cuentas»: una tarjeta por cuenta (número enmascarado, moneda, saldo con `formatMoney`, «Inactiva» si corresponde) con estados de carga, vacío y error |
 | `/cuentas/:accountId` | CLIENTE | Detalle de la cuenta (se llega desde la tarjeta): número enmascarado, moneda, saldo y tabla de movimientos con fecha en hora de Paraguay, monto con signo y saldo posterior. Filtro por **selector de rango de fechas** (shadcn `Popover` + `Calendar`, en español, semana desde el lunes, atajos «Últimos 7 días», «Últimos 30 días», «Este mes» y «Limpiar»), paginación «Anterior» / «Siguiente» y estado en la URL (`?from&to&page`) |
 | `/transferir` | CLIENTE | «Transferir» (`?from=<accountId>` preselecciona el origen): formulario, confirmación y resultado. Se llega con el botón «Transferir» de «Mis cuentas» y del detalle de la cuenta. Ver «Transferencias» abajo |
-| `/operaciones` | OPERADOR | «Operaciones» (provisoria: el contenido llega con la reversa) |
+| `/transferencias` | CLIENTE | «Mis transferencias»: tabla de a 10 (página en la URL `?page`) con fecha en hora de Paraguay, `****1234 → ****4321`, monto, estado (badge) y, debajo, el motivo del rechazo o «Reversada el …». Cada fila lleva al detalle. Estados de carga, vacío y error con «Código de seguimiento» |
+| `/transferencias/:id` | CLIENTE | Detalle de una transferencia: monto, cuentas enmascaradas, descripción, fechas (creada, completada, reversada), quién la reversó y el motivo del rechazo. Un 404 muestra «No encontramos la transferencia.» |
+| `/operaciones` | OPERADOR | «Operaciones»: transferencias de las últimas 24 horas de todos los clientes (de a 10). El botón **Reversar** aparece solo si la API marca `reversible`; abre un `AlertDialog` con el resumen y un motivo opcional (hasta 140). Éxito → aviso «Transferencia reversada.»; 409 → aviso «Esta transferencia ya estaba reversada.» (la lista se refresca); 422 → el mensaje dentro del diálogo |
 | `/` | Con sesión | Redirige a la pantalla del rol |
 
 Las rutas por rol son **experiencia de usuario**: la autorización real la hace la API.
@@ -46,6 +48,10 @@ src/
 - **Confirmación** (`AlertDialog`): resumen con el origen y el destino enmascarados (`****` + últimos 4), el monto formateado y la descripción. «Volver» no envía nada.
 - **Clave de idempotencia:** `crypto.randomUUID()` al presionar «Confirmar». El intento (`{ key, body }`) lo guarda la mutación: «Reintentar» reenvía **el mismo cuerpo con la misma clave**. Si el usuario vuelve a enviar los mismos datos después de un resultado incierto, también se conserva la clave. Un intento distinto (otros datos, o después de un rechazo definitivo) usa una clave nueva. `useTransfer` usa `retry: false` y `AbortSignal.timeout(15000)`: **nunca se reintenta solo**.
 - **Resultados:** 201 → tarjeta «Transferencia realizada» (y se invalidan las cuentas y los movimientos); 422 y 400 → mensaje por `code` (definitivo); timeout, error de red, 502, 503 o 504 → «No pudimos confirmar la transferencia…» con «Reintentar» (incierto). Cualquier otro error muestra el mensaje genérico y el «Código de seguimiento».
+
+## Reversa (`features/operations`)
+- `useRecentTransfers(page)` y `useReverseTransfer()` (`retry: false`, nunca se reintenta solo). Al terminar bien o con 409 se refresca la lista. Sin motivo, el cuerpo de la petición se omite.
+- Los estados se muestran con `StatusBadge` (`features/transfers/parts.tsx`): Completada en verde de éxito, Rechazada en gris, Reversada con borde.
 
 ## Interfaz
 - **shadcn/ui + Tailwind CSS 4** (plugin `@tailwindcss/vite`). Para agregar un componente: `npx shadcn@latest add <nombre>`; queda en `src/components/ui/` y se puede editar.
