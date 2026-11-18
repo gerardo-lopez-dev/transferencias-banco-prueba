@@ -1,7 +1,5 @@
 package py.bancoprueba.banking;
 
-import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -20,14 +18,6 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 @AnalyzeClasses(packages = "py.bancoprueba.banking", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
-	/**
-	 * Known exception: the audit use case reads the client IP and correlation id from the request
-	 * context that lives in the shared framework package. To be replaced by an output port.
-	 */
-	private static final DescribedPredicate<JavaClass> FRAMEWORK_OF_A_MODULE = resideInAPackage("..framework..")
-			.and(DescribedPredicate.not(resideInAPackage("py.bancoprueba.banking.shared.framework.web..")))
-			.as("framework packages (except the shared request context)");
-
 	@ArchTest
 	static final ArchRule domain_is_plain_java = noClasses()
 			.that().resideInAPackage("..domain..")
@@ -45,8 +35,8 @@ class ArchitectureTest {
 	@ArchTest
 	static final ArchRule application_does_not_depend_on_framework = noClasses()
 			.that().resideInAPackage("..application..")
-			.should().dependOnClassesThat(FRAMEWORK_OF_A_MODULE)
-			.orShould().dependOnClassesThat().resideInAnyPackage(
+			.should().dependOnClassesThat().resideInAnyPackage(
+					"..framework..",
 					"jakarta.persistence..",
 					"jakarta.servlet..",
 					"org.hibernate..")

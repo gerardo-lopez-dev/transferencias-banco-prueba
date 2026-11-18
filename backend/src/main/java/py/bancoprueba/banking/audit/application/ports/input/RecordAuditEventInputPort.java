@@ -9,10 +9,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import py.bancoprueba.banking.audit.application.ports.output.AuditLogOutputPort;
+import py.bancoprueba.banking.audit.application.ports.output.RequestMetadataOutputPort;
 import py.bancoprueba.banking.audit.application.usecases.RecordAuditEventUseCase;
 import py.bancoprueba.banking.audit.domain.entity.AuditEvent;
 import py.bancoprueba.banking.audit.domain.vo.AuditAction;
-import py.bancoprueba.banking.shared.framework.web.RequestContext;
 
 /**
  * Use case: record an audit event. The time comes from the application clock, and the IP and the
@@ -27,9 +27,13 @@ public class RecordAuditEventInputPort implements RecordAuditEventUseCase {
 
 	private final Clock clock;
 
-	public RecordAuditEventInputPort(AuditLogOutputPort auditLog, Clock clock) {
+	private final RequestMetadataOutputPort requestMetadata;
+
+	public RecordAuditEventInputPort(AuditLogOutputPort auditLog, Clock clock,
+			RequestMetadataOutputPort requestMetadata) {
 		this.auditLog = auditLog;
 		this.clock = clock;
+		this.requestMetadata = requestMetadata;
 	}
 
 	/** Joins the caller's transaction: for successful business events, which commit or roll back with the operation. */
@@ -48,7 +52,7 @@ public class RecordAuditEventInputPort implements RecordAuditEventUseCase {
 
 	private void append(AuditAction action, String actor, String role, String resource, String result) {
 		AuditEvent event = new AuditEvent(clock.instant(), actor, role, action, resource, result,
-				RequestContext.clientIp(), RequestContext.correlationId(), null);
+				requestMetadata.clientIp(), requestMetadata.correlationId(), null);
 		auditLog.append(event);
 		log.debug("Audit event recorded: action={} result={}", action, result);
 	}
