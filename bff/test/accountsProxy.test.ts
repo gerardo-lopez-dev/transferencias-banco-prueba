@@ -11,7 +11,12 @@ const ACCOUNTS_BODY =
 const NOT_FOUND_BODY =
   '{"type":"about:blank","title":"Not Found","status":404,"code":"ACCOUNT_NOT_FOUND","detail":"Cuenta no encontrada"}';
 
-type Seen = { authorization?: string; cookie?: string; correlationId?: string };
+const ENTRIES_BODY =
+  '{"items":[{"id":"e1","occurredAt":"2026-11-18T13:00:00Z","type":"DEBIT","amount":"3500000",' +
+  '"balanceAfter":"15000000","description":"Pago de alquiler","counterpartyMaskedNumber":null}],' +
+  '"page":1,"size":10,"totalItems":35,"totalPages":4}';
+
+type Seen = { authorization?: string; cookie?: string; correlationId?: string; url?: string };
 
 describe('accounts through the API proxy', () => {
   let upstream: FastifyInstance;
@@ -21,13 +26,18 @@ describe('accounts through the API proxy', () => {
   beforeEach(async () => {
     seen = [];
     upstream = Fastify();
-    const record = (headers: Record<string, string | string[] | undefined>): void => {
+    const record = (headers: Record<string, string | string[] | undefined>, url?: string): void => {
       seen.push({
         authorization: headers['authorization'] as string | undefined,
         cookie: headers['cookie'] as string | undefined,
         correlationId: headers['x-correlation-id'] as string | undefined,
+        url,
       });
     };
+    upstream.get('/api/v1/accounts/a1/entries', async (request, reply) => {
+      record(request.headers, request.url);
+      return reply.code(200).type('application/json').send(ENTRIES_BODY);
+    });
     upstream.get('/api/v1/accounts', async (request, reply) => {
       record(request.headers);
       return reply.code(200).type('application/json').send(ACCOUNTS_BODY);
@@ -101,6 +111,18 @@ describe('accounts through the API proxy', () => {
     expect(res.json<{ code: string }>().code).toBe('ACCOUNT_NOT_FOUND');
     // Only a 401 clears the session.
     expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('forwards the entries query string as is and returns the page untouched', async () => {
+    const cookie = await login();
+    const url = '/api/v1/accounts/a1/entries?from=2026-11-01&to=2026-11-18&page=1&size=10';
+    const res = await app.inject({ method: 'GET', url, headers: { cookie, 'x-correlation-id': 'cid-ent-1' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe(ENTRIES_BODY);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.url).toBe(url);
+    expect(seen[0]?.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(seen[0]?.correlationId).toBe('cid-ent-1');
   });
 
   it('sends no authorization for accounts without a session', async () => {
