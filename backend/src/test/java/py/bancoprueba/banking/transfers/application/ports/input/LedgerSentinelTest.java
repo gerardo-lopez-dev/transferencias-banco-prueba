@@ -38,18 +38,24 @@ import py.bancoprueba.banking.accounts.domain.vo.AccountStatus;
 import py.bancoprueba.banking.accounts.domain.vo.AccountSummary;
 import py.bancoprueba.banking.accounts.domain.vo.Currency;
 import py.bancoprueba.banking.accounts.domain.vo.Money;
+import org.mockito.ArgumentCaptor;
+
+import py.bancoprueba.banking.shared.events.TransferEventType;
 import py.bancoprueba.banking.support.RecordingTransferMetrics;
 import py.bancoprueba.banking.transfers.application.ports.output.BusinessDayOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.DailyUsageOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.IdempotencyOutputPort;
+import py.bancoprueba.banking.transfers.application.ports.output.OutboxOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferAuditOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferOutputPort;
 import py.bancoprueba.banking.transfers.application.usecases.TransferCommand;
 import py.bancoprueba.banking.transfers.application.usecases.TransferResult;
 import py.bancoprueba.banking.transfers.domain.entity.IdempotencyRecord;
+import py.bancoprueba.banking.transfers.domain.entity.OutboxEvent;
 import py.bancoprueba.banking.transfers.domain.entity.Transfer;
 import py.bancoprueba.banking.transfers.domain.vo.DailyLimit;
 import py.bancoprueba.banking.transfers.domain.vo.IdempotencyKey;
+import py.bancoprueba.banking.transfers.domain.vo.OutboxStatus;
 import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
 import py.bancoprueba.banking.transfers.domain.vo.TransferStatus;
 
@@ -80,6 +86,8 @@ class LedgerSentinelTest {
 
 	private final BusinessDayOutputPort businessDay = mock(BusinessDayOutputPort.class);
 
+	private final OutboxOutputPort outbox = mock(OutboxOutputPort.class);
+
 	private final FakeTransfers transfers = new FakeTransfers();
 
 	private final FakeIdempotency idempotency = new FakeIdempotency();
@@ -100,7 +108,7 @@ class LedgerSentinelTest {
 			.thenReturn(Optional.of(summary(DESTINATION_ID, DESTINATION_NUMBER, Currency.PYG, AccountStatus.ACTIVE)));
 		when(businessDay.today()).thenReturn(TODAY);
 		TransferExecution execution = new TransferExecution(accounts, destinations, postTransfer, transfers, idempotency,
-				dailyUsage, businessDay, audit, new DailyLimit(pyg("20000000"), usd("3000.00")),
+				dailyUsage, businessDay, audit, outbox, new DailyLimit(pyg("20000000"), usd("3000.00")),
 				Clock.fixed(NOW, ZoneOffset.UTC));
 		sentinel = new LedgerSentinel(execution, metrics);
 	}
@@ -412,12 +420,39 @@ class LedgerSentinelTest {
 	}
 
 	@Test
+	void aCompletedTransferAppendsOneOutboxEventWithMaskedNumbersAndNoOtherTransferDoes() {
+		TransferResult.Completed completed = (TransferResult.Completed) sentinel.transfer(command("1500000", null));
+
+		ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+		verify(outbox, times(1)).append(captor.capture());
+		OutboxEvent event = captor.getValue();
+		assertThat(event.status()).isEqualTo(OutboxStatus.PENDING);
+		assertThat(event.aggregateId()).isEqualTo(completed.transfer().id());
+		assertThat(event.message().type()).isEqualTo(TransferEventType.TRANSFER_COMPLETED);
+		assertThat(event.message().sourceMaskedNumber()).isEqualTo("****1234");
+		assertThat(event.message().destinationMaskedNumber()).isEqualTo("****4321");
+		assertThat(event.message().amount()).isEqualTo("1500000");
+		assertThat(event.message().toString()).doesNotContain("1000001234").doesNotContain(DESTINATION_NUMBER);
+	}
+
+	@Test
+	void aRejectedTransferAndAReplayAppendNoOutboxEvent() {
+		when(postTransfer.post(any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
+		IdempotencyKey key = key();
+
+		sentinel.transfer(command(key, "1500000", null));
+		sentinel.transfer(command(key, "1500000", null));
+
+		verify(outbox, never()).append(any());
+	}
+
+	@Test
 	void theCoreReportsTheDuplicateSoThatItsTransactionIsRolledBack() {
 		IdempotencyKey key = key();
 		sentinel.transfer(command(key, "100", null));
 		idempotency.hideNextFind();
 		TransferExecution execution = new TransferExecution(accounts, destinations, postTransfer, transfers, idempotency,
-				dailyUsage, businessDay, audit, new DailyLimit(pyg("20000000"), usd("3000.00")),
+				dailyUsage, businessDay, audit, outbox, new DailyLimit(pyg("20000000"), usd("3000.00")),
 				Clock.fixed(NOW, ZoneOffset.UTC));
 
 		assertThatThrownBy(() -> execution.execute(command(key, "100", null)))

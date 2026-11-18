@@ -18,13 +18,14 @@ spring:
 
 banking:
   flyway:
-    # Dependency order, not alphabetical: authentication -> accounts -> audit -> transfers -> claims.
+    # Dependency order, not alphabetical: authentication -> accounts -> audit -> transfers -> claims -> notifications.
     # Each module has its own SQL Server schema, history table and db/<module>/{migration,seed} folder.
     modules:
       - authentication
       - accounts
       - audit
       - transfers
+      - notifications
     # Fictitious seed data runs everywhere except prod (ADR-017).
     seed-enabled: true
   transfers:
@@ -34,6 +35,15 @@ banking:
       usd: 3000.00
     # How long after its completion a transfer can be reversed (and how far back the operator's list goes). > 0.
     reversal-window: PT24H
+  outbox:
+    # Transactional outbox (RA2, ADR-026): the relay polls the PENDING events and publishes them with retries.
+    enabled: true
+    poll-interval: PT2S
+    batch-size: 20
+    # After this many failed attempts the event is left as FAILED (dead letter) for a person to look at.
+    max-attempts: 8
+    # Wait after the first failure; it doubles on each one, with a ceiling of 5 minutes.
+    base-backoff: PT2S
   claims:
     # llm: Claude if ANTHROPIC_API_KEY exists, otherwise the simulated classifier. simulated: never the network.
     mode: ${CLAIMS_CLASSIFIER_MODE:llm}

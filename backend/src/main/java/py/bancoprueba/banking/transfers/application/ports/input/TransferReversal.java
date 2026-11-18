@@ -15,12 +15,14 @@ import py.bancoprueba.banking.accounts.domain.vo.Money;
 import py.bancoprueba.banking.accounts.domain.vo.PostingResult;
 import py.bancoprueba.banking.transfers.application.ports.output.BusinessDayOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.DailyUsageOutputPort;
+import py.bancoprueba.banking.transfers.application.ports.output.OutboxOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferAuditOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferMetricsOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferOutputPort;
 import py.bancoprueba.banking.transfers.application.usecases.ReverseTransferCommand;
 import py.bancoprueba.banking.transfers.application.usecases.ReverseTransferUseCase;
 import py.bancoprueba.banking.transfers.application.usecases.TransferDetails;
+import py.bancoprueba.banking.transfers.domain.entity.OutboxEvent;
 import py.bancoprueba.banking.transfers.domain.entity.Transfer;
 import py.bancoprueba.banking.transfers.domain.exception.ReversalInsufficientFundsException;
 import py.bancoprueba.banking.transfers.domain.exception.ReversalWindowExpiredException;
@@ -52,6 +54,8 @@ public class TransferReversal implements ReverseTransferUseCase {
 
 	private final TransferAuditOutputPort audit;
 
+	private final OutboxOutputPort outbox;
+
 	private final ReversalWindow window;
 
 	private final Clock clock;
@@ -59,13 +63,14 @@ public class TransferReversal implements ReverseTransferUseCase {
 	private final TransferMetricsOutputPort metrics;
 
 	TransferReversal(TransferOutputPort transfers, DailyUsageOutputPort dailyUsage, BusinessDayOutputPort businessDay,
-			PostTransferUseCase postTransfer, TransferAuditOutputPort audit, ReversalWindow window, Clock clock,
-			TransferMetricsOutputPort metrics) {
+			PostTransferUseCase postTransfer, TransferAuditOutputPort audit, OutboxOutputPort outbox,
+			ReversalWindow window, Clock clock, TransferMetricsOutputPort metrics) {
 		this.transfers = transfers;
 		this.dailyUsage = dailyUsage;
 		this.businessDay = businessDay;
 		this.postTransfer = postTransfer;
 		this.audit = audit;
+		this.outbox = outbox;
 		this.window = window;
 		this.clock = clock;
 		this.metrics = metrics;
@@ -110,6 +115,10 @@ public class TransferReversal implements ReverseTransferUseCase {
 
 		dailyUsage.subtract(transfer.customerId(), amount.currency(), completedDay, amount);
 		transfers.update(reversed);
+		// The outbox event is part of the same transaction: a rollback takes it away with the money.
+		// The posting of a reversal runs backwards: its "source" (debited) is the transfer's destination.
+		outbox.append(OutboxEvent.transferReversed(UUID.randomUUID(), reversed, posting.destination().number().masked(),
+				posting.source().number().masked()));
 		audit.reversed(reversed);
 		// The adapter counts it after the commit, so a rollback is not counted.
 		metrics.reversed();
