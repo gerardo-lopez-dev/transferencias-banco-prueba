@@ -2,8 +2,8 @@
 # It is the only profile with default values, and never for secrets (CONSTITUTION §V-ter).
 spring:
   config:
-    # Reads app/.env whether started from app/ or from app/backend/.
-    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+    # Reads backend/.env whether started from app/backend/ or from app/.
+    import: optional:file:.env[.properties],optional:file:backend/.env[.properties]
   datasource:
     url: ${DB_URL:jdbc:sqlserver://localhost:1433;databaseName=banking;encrypt=false}
     username: ${DB_USER:sa}

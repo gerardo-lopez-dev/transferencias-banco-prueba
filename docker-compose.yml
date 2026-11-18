@@ -1,4 +1,6 @@
-# Local development stack. Reads variables from .env (copy .env.example).
+# Local development stack. Always run it with the backend variables:
+#   docker compose --env-file backend/.env <command>   (run-local.sh and e2e-login.sh already do)
+# backend/.env is created from backend/.env.example (see ./scripts/init-env.sh).
 
 services:
   # SQL Server for local development. The backend service is added in a later task.
@@ -7,7 +9,7 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
-      MSSQL_SA_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required (see .env.example)}
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required (see backend/.env.example)}
     ports:
       - "1433:1433"
     volumes:
@@ -27,7 +29,7 @@ services:
       sqlserver:
         condition: service_healthy
     environment:
-      MSSQL_SA_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required (see .env.example)}
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required (see backend/.env.example)}
     entrypoint: ["/bin/bash", "-c"]
     command:
       - /opt/mssql-tools18/bin/sqlcmd -C -S sqlserver -U sa -P "$${MSSQL_SA_PASSWORD}" -b -Q "IF DB_ID('banking') IS NULL CREATE DATABASE banking"

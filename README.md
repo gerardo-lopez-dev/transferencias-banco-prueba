@@ -35,8 +35,32 @@ El backend usa **arquitectura hexagonal** (puertos y adaptadores, Alistair Cockb
 - qué reglas se verifican en cada build.
 
 ## Levantar en local
+
+### Variables de entorno (un `.env` por componente)
+Cada componente es autocontenido: tiene su propio `.env.example` (versionado, sin valores reales) y su propio `.env` (nunca se commitea: lo ignora el `.gitignore` de cada componente). En producción no hay `.env`: la plataforma inyecta las variables.
+
+| Componente | Archivo | Variables | Quién lo lee |
+|---|---|---|---|
+| backend | `backend/.env` | `SPRING_PROFILES_ACTIVE`, `SERVER_PORT`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_TTL` | el perfil `local` de Spring y `docker-compose.yml` (`--env-file backend/.env`) |
+| bff | `bff/.env` | `BFF_PORT`, `API_BASE_URL`, `BFF_SESSION_KEY`, `BFF_COOKIE_SECURE`, `FRONTEND_DIST` | `node --env-file=.env` |
+| frontend | `frontend/.env` | `BFF_URL` | solo el proxy del servidor de desarrollo de Vite (nunca entra al bundle) |
+
+**Opción A (recomendada): los archivos enviados por correo.** Se reciben `.env.backend`, `.env.bff` y `.env.frontend`. Copiar cada uno en la raíz de su componente y renombrarlo a `.env` (la ruta de origen depende de dónde se hayan guardado):
 ```bash
-cp .env.example .env       # completar DB_PASSWORD, JWT_SECRET y BFF_SESSION_KEY
+cp ~/Descargas/.env.backend  backend/.env
+cp ~/Descargas/.env.bff      bff/.env
+cp ~/Descargas/.env.frontend frontend/.env
+```
+Son claves ficticias, solo para correr en local.
+
+**Opción B: generarlos.** Desde `app/`:
+```bash
+./scripts/init-env.sh
+```
+Crea `backend/.env`, `bff/.env` y `frontend/.env` a partir de cada `.env.example`, con claves aleatorias. **Nunca pisa un `.env` que ya existe** (avisa `kept ...`). A mano también se puede: copiar cada `.env.example` a `.env` y completar `DB_PASSWORD` (con mayúsculas, minúsculas, números y símbolos), `JWT_SECRET` (`openssl rand -base64 48`) y `BFF_SESSION_KEY` (`openssl rand -hex 32`), y poner `BFF_COOKIE_SECURE=false`.
+
+### Arrancar
+```bash
 ./run-local.sh             # SQL Server + creación de la base + API (perfil local)
 ```
 - API: `http://localhost:8080`. Swagger UI en `http://localhost:8080/swagger-ui/index.html` (solo en `local`).
@@ -46,7 +70,7 @@ cp .env.example .env       # completar DB_PASSWORD, JWT_SECRET y BFF_SESSION_KEY
 ## Iniciar sesión (probar de punta a punta)
 
 ### Levantar las 3 piezas a mano
-Con `.env` ya completo, en tres terminales:
+Con los tres `.env` (`backend/.env`, `bff/.env` y `frontend/.env`) ya completos, en tres terminales:
 ```bash
 ./run-local.sh                          # 1. SQL Server + API (http://localhost:8080)
 cd bff && npm ci && npm run dev         # 2. BFF (http://localhost:3000)
