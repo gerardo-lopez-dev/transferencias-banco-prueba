@@ -15,6 +15,9 @@ const ALREADY_REVERSED_BODY =
   '{"type":"about:blank","title":"Conflict","status":409,"code":"TRANSFER_ALREADY_REVERSED","detail":"La transferencia ya estaba reversada."}';
 const PAGE_BODY = '{"items":[],"page":2,"size":10,"totalItems":20,"totalPages":2}';
 
+const NOTIFICATIONS_BODY =
+  '[{"id":"n1","message":"Recibiste PYG 1.500.000 de ****1234.","createdAt":"2026-11-18T12:00:00Z"}]';
+
 const CLAIM_BODY = '{"categoria":"FRAUDE","prioridad":"ALTA","resumen":"No reconoce un débito de su tarjeta."}';
 
 type Seen = { authorization?: string; cookie?: string; correlationId?: string; idempotencyKey?: string; body?: string };
@@ -55,6 +58,10 @@ describe('transfers through the API proxy', () => {
     upstream.get('/api/v1/transfers', async (request, reply) => {
       record(request.headers, request.url);
       return reply.code(200).type('application/json').send(PAGE_BODY);
+    });
+    upstream.get('/api/v1/notifications', async (request, reply) => {
+      record(request.headers, request.url);
+      return reply.code(200).type('application/json').send(NOTIFICATIONS_BODY);
     });
     upstream.post('/api/v1/claims/classify', async (request, reply) => {
       record(request.headers, request.body);
@@ -189,6 +196,16 @@ describe('transfers through the API proxy', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe(PAGE_BODY);
     expect(seen[0]?.body).toBe('/api/v1/transfers?page=2&size=10');
+  });
+
+  it('forwards the notifications query and bearer and returns the JSON array byte-for-byte', async () => {
+    const cookie = await login();
+    const res = await app.inject({ method: 'GET', url: '/api/v1/notifications?size=20', headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe(NOTIFICATIONS_BODY);
+    expect(seen[0]?.body).toBe('/api/v1/notifications?size=20');
+    expect(seen[0]?.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(seen[0]?.cookie).toBeUndefined();
   });
 
   it('passes a claim through and keeps the X-Classifier-Source header', async () => {
