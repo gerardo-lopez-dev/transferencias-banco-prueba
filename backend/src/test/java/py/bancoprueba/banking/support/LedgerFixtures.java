@@ -36,6 +36,29 @@ public final class LedgerFixtures {
 		return id;
 	}
 
+	/** A new customer (committed if no transaction is open) with a random document number. */
+	public UUID customer() {
+		UUID id = UUID.randomUUID();
+		String document = String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000_000L, 9_000_000_000_000L));
+		jdbc.update("INSERT INTO authentication.tbq_customers (id, name, document_number) VALUES (?, ?, ?)",
+				id.toString(), "Test customer", document);
+		return id;
+	}
+
+	/** A random 10-digit account number that does not collide with the seed (which uses 1000... and 2000...). */
+	public static String randomNumber() {
+		return String.valueOf(ThreadLocalRandom.current().nextLong(3_000_000_000L, 9_000_000_000L));
+	}
+
+	/** A new account with a known number, balance and status ({@code ACTIVE} or {@code INACTIVE}). */
+	public UUID account(UUID customerId, String currency, String number, String balance, String status) {
+		UUID id = UUID.randomUUID();
+		jdbc.update(
+				"INSERT INTO accounts.tbq_accounts (id, customer_id, account_number, currency, balance, status) VALUES (?, ?, ?, ?, ?, ?)",
+				id.toString(), customerId.toString(), number, currency, new BigDecimal(balance), status);
+		return id;
+	}
+
 	public BigDecimal balance(UUID accountId) {
 		return jdbc.queryForObject("SELECT balance FROM accounts.tbq_accounts WHERE id = ?", BigDecimal.class,
 				accountId.toString());

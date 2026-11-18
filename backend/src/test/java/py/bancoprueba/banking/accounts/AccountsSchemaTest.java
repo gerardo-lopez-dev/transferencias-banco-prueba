@@ -30,7 +30,8 @@ class AccountsSchemaTest {
 	@Test
 	void seedLoadsFiveAccountsOfTwoCustomers() {
 		List<Map<String, Object>> rows = jdbc.queryForList(
-				"SELECT account_number, currency, balance, status FROM accounts.tbq_accounts ORDER BY account_number");
+				"SELECT account_number, currency, balance, status FROM accounts.tbq_accounts WHERE account_number LIKE '1000%' OR account_number LIKE '2000%' ORDER BY account_number");
+		// Seed numbers only: concurrency tests commit their own accounts (random numbers from 3000000000).
 		assertThat(rows).hasSize(5);
 		assertThat(rows).extracting(row -> row.get("account_number"))
 			.containsExactly("1000001234", "1000005678", "2000004321", "2000008765", "2000009999");

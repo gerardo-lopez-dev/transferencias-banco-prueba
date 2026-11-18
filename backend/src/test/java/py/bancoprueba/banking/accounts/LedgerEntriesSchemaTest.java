@@ -27,6 +27,9 @@ class LedgerEntriesSchemaTest {
 
 	private static final UUID ANA = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
+	/** Other tests commit their own accounts (concurrency tests), so the seed invariants are checked on the seed only. */
+	private static final String SEED_ACCOUNT_IDS = "('cccccccc-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000002', 'cccccccc-0000-0000-0000-000000000003', 'cccccccc-0000-0000-0000-000000000004', 'cccccccc-0000-0000-0000-000000000005')";
+
 	private static final String SEED_ENTRY_SELECT = "SELECT * FROM accounts.tbq_ledger_entries WHERE id = 'eeeeeeee-0000-0000-0000-000000000001'";
 
 	@Autowired
@@ -100,7 +103,7 @@ class LedgerEntriesSchemaTest {
 
 	@Test
 	void latestBalanceAfterOfEachAccountEqualsItsBalance() {
-		List<Map<String, Object>> accounts = jdbc.queryForList("SELECT id, balance FROM accounts.tbq_accounts");
+		List<Map<String, Object>> accounts = jdbc.queryForList("SELECT id, balance FROM accounts.tbq_accounts WHERE id IN " + SEED_ACCOUNT_IDS);
 		assertThat(accounts).hasSize(5);
 		for (Map<String, Object> account : accounts) {
 			BigDecimal latest = jdbc.queryForObject(
@@ -113,7 +116,7 @@ class LedgerEntriesSchemaTest {
 	@Test
 	void everyBalanceAfterIsThePreviousOneMovedByTheAmount() {
 		List<Map<String, Object>> rows = jdbc.queryForList(
-				"SELECT account_id, type, amount, balance_after FROM accounts.tbq_ledger_entries ORDER BY account_id, occurred_at, id");
+				"SELECT account_id, type, amount, balance_after FROM accounts.tbq_ledger_entries WHERE account_id IN " + SEED_ACCOUNT_IDS + " ORDER BY account_id, occurred_at, id");
 		assertThat(rows).isNotEmpty();
 		Object currentAccount = null;
 		BigDecimal balance = BigDecimal.ZERO;
@@ -148,7 +151,7 @@ class LedgerEntriesSchemaTest {
 	void seedTransfersArePairedBetweenTheTwoCustomers() {
 		// Every entry with a counterparty has a mirrored entry in the counterpart account, with the same amount and instant.
 		assertThat(jdbc.queryForObject(
-				"SELECT COUNT(*) FROM accounts.tbq_ledger_entries e WHERE e.counterparty_account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM accounts.tbq_ledger_entries m WHERE m.account_id = e.counterparty_account_id AND m.counterparty_account_id = e.account_id AND m.amount = e.amount AND m.type <> e.type AND ABS(DATEDIFF(second, m.occurred_at, e.occurred_at)) <= 1)",
+				"SELECT COUNT(*) FROM accounts.tbq_ledger_entries e WHERE e.account_id IN " + SEED_ACCOUNT_IDS + " AND e.counterparty_account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM accounts.tbq_ledger_entries m WHERE m.account_id = e.counterparty_account_id AND m.counterparty_account_id = e.account_id AND m.amount = e.amount AND m.type <> e.type AND ABS(DATEDIFF(second, m.occurred_at, e.occurred_at)) <= 1)",
 				Integer.class)).isZero();
 	}
 
