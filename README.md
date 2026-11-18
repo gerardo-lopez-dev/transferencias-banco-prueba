@@ -43,6 +43,56 @@ cp .env.example .env       # completar DB_PASSWORD, JWT_SECRET y BFF_SESSION_KEY
 - BFF: `cd bff && npm ci && npm run dev` → `http://localhost:3000`
 - Frontend: `cd frontend && npm ci && npm run dev`. Reenvía `/api` y `/bff` al BFF.
 
+## Iniciar sesión (probar de punta a punta)
+
+### Levantar las 3 piezas a mano
+Con `.env` ya completo, en tres terminales:
+```bash
+./run-local.sh                          # 1. SQL Server + API (http://localhost:8080)
+cd bff && npm ci && npm run dev         # 2. BFF (http://localhost:3000)
+cd frontend && npm ci && npm run dev    # 3. Frontend (Vite)
+```
+Abrí la URL que imprime Vite, normalmente `http://localhost:5173`.
+
+### Qué probar en el navegador
+- Entrá con `cliente1` / `Cliente1!2026`: debería llevarte a **Mis cuentas**.
+- Entrá con `operador1` / `Operador1!2026`: debería llevarte a **Operaciones**.
+- Probá una contraseña incorrecta: aparece un mensaje de credenciales inválidas y no se crea sesión.
+- Usá **Cerrar sesión**: volvés al login y, al recargar, ya no hay sesión.
+
+### Prueba automática (e2e)
+```bash
+./scripts/e2e-login.sh           # levanta todo, ejecuta los pasos y termina con exit 0 si todo pasa
+./scripts/e2e-login.sh --clean   # igual, pero al salir borra también el volumen de la base (down -v)
+```
+Levanta SQL Server, API y BFF reales, recorre login, sesión, rechazo 403 al operador, logout y revisa la auditoría. Al salir detiene lo que lanzó.
+
+### Probar con `curl` contra el BFF
+```bash
+# Login (guarda la cookie en cookies.txt)
+curl -i -c cookies.txt -H 'Content-Type: application/json' \
+  -d '{"username":"cliente1","password":"Cliente1!2026"}' http://localhost:3000/bff/session
+
+# Quién soy
+curl -i -b cookies.txt http://localhost:3000/bff/session
+
+# Logout (204); luego GET /bff/session responde 401 NO_SESSION
+curl -i -b cookies.txt -c cookies.txt -X DELETE http://localhost:3000/bff/session
+```
+
+### Ver la auditoría
+La contraseña de `sa` se lee dentro del contenedor, no va en el comando:
+```bash
+docker compose exec -T sqlserver bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d banking -W -Q "SELECT TOP 20 occurred_at, actor, role, action, result FROM audit.tbq_audit_log ORDER BY id DESC"'
+```
+(Con Compose v1, usá `docker-compose` en lugar de `docker compose`.)
+
+### Cómo funciona el flujo
+```
+Navegador --cookie cifrada (HttpOnly, SameSite=Strict)--> BFF --JWT (Bearer)--> API --> SQL Server
+```
+El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guarda el token dentro de una cookie de sesión cifrada y lo adjunta a cada llamada `/api/*`. La API verifica el JWT y el rol, y registra cada evento (`LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `ACCESS_DENIED`) en `audit.tbq_audit_log`.
+
 ## Usuarios de prueba (datos ficticios)
 | Usuario | Contraseña | Rol |
 |---|---|---|
