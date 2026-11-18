@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# End-to-end login check against the real stack: SQL Server + backend + BFF.
+# Usage: ./scripts/e2e-login.sh            run and keep the database container running afterwards
+#        ./scripts/e2e-login.sh --clean    also remove the database volume on exit (compose down -v)
+# Exits non-zero if any step fails.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+root="$PWD"
+
+clean=false
+[[ "${1:-}" == "--clean" ]] && clean=true
+
+# Supports both Compose v2 ("docker compose") and the standalone v1 binary ("docker-compose").
+if docker compose version >/dev/null 2>&1; then
+	compose=(docker compose)
+elif command -v docker-compose >/dev/null 2>&1; then
+	compose=(docker-compose)
+else
+	echo "Docker Compose not found." >&2
+	exit 1
+fi
+
+[[ -f .env ]] || { echo "Missing .env (copy .env.example)." >&2; exit 1; }
+
+# .env is not sourced: values like DB_URL contain ';', which bash would treat as command separators.
+env_value() { grep -E "^$1=" .env | head -n1 | cut -d= -f2-; }
+bff_port="$(env_value BFF_PORT)"
+api_port="$(env_value SERVER_PORT)"
+bff_port="${bff_port:-3000}"
+api_port="${api_port:-8080}"
+bff="http://localhost:${bff_port}"
+api="http://localhost:${api_port}"
+
+logs="$(mktemp -d)"
+tmp="$(mktemp -d)"
+backend_pid=""
+bff_pid=""
+failures=0
+
+cleanup() {
+	local code=$?
+	set +e
+	[[ -n "$bff_pid" ]] && kill "$bff_pid" 2>/dev/null
+	[[ -n "$backend_pid" ]] && kill "$backend_pid" 2>/dev/null
+	# Give the JVM a moment to exit gracefully, then force it if it is still there.
+	for pid in "$bff_pid" "$backend_pid"; do
+		[[ -z "$pid" ]] && continue
+		for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+		kill -9 "$pid" 2>/dev/null
+	done
+	if $clean; then "${compose[@]}" down -v >/dev/null 2>&1; else "${compose[@]}" down >/dev/null 2>&1; fi
+	rm -rf "$tmp"
+	echo "Logs kept in: $logs"
+	exit "$code"
+}
+trap cleanup EXIT
+
+pass() { echo "PASS: $1"; }
+fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
+check() { # check <description> <expected> <actual>
+	if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1 (expected '$2', got '$3')"; fi
+}
+contains() { # contains <description> <needle> <haystack>
+	if grep -qF -- "$2" <<<"$3"; then pass "$1"; else fail "$1 (missing '$2')"; fi
+}
+
+wait_http() { # wait_http <url> <timeout-seconds> <name> <log>
+	local deadline=$((SECONDS + $2))
+	until [[ "$(curl -s -o /dev/null -w '%{http_code}' "$1" || true)" == "200" ]]; do
+		if ((SECONDS >= deadline)); then
+			echo "Timeout (${2}s) waiting for $3 at $1. See $4" >&2
+			exit 1
+		fi
+		sleep 2
+	done
+	echo "$3 is up."
+}
+
+echo "== Starting SQL Server"
+"${compose[@]}" up -d sqlserver
+container="$("${compose[@]}" ps -q sqlserver)"
+status=""
+for _ in $(seq 1 60); do
+	status="$(docker inspect -f '{{.State.Health.Status}}' "$container")"
+	[[ "$status" == "healthy" ]] && break
+	sleep 2
+done
+[[ "$status" == "healthy" ]] || { echo "SQL Server not healthy (status: $status)." >&2; exit 1; }
+"${compose[@]}" run --rm db-init
+
+echo "== Building backend and BFF"
+(cd backend && ./mvnw -q -DskipTests package)
+(cd bff && { [[ -d node_modules ]] || npm ci; } && npm run build)
+
+echo "== Starting backend and BFF (logs in $logs)"
+(cd backend && exec env SPRING_PROFILES_ACTIVE=local java -jar target/banking-0.0.1-SNAPSHOT.jar >"$logs/backend.log" 2>&1) &
+backend_pid=$!
+(cd bff && exec node --env-file=../.env dist/server.js >"$logs/bff.log" 2>&1) &
+bff_pid=$!
+
+wait_http "$api/actuator/health" 180 "Backend" "$logs/backend.log"
+wait_http "$bff/bff/health" 60 "BFF" "$logs/bff.log"
+
+echo "== Login flow"
+jar_c="$tmp/cliente.jar"
+jar_bad="$tmp/bad.jar"
+jar_o="$tmp/operador.jar"
+login() { # login <jar> <user> <password>  -> writes body to $tmp/body, headers to $tmp/headers, prints status
+	curl -s -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' -c "$1" -b "$1" \
+		-H 'Content-Type: application/json' \
+		-d "{\"username\":\"$2\",\"password\":\"$3\"}" "$bff/bff/session"
+}
+
+# 1. Valid login
+code="$(login "$jar_c" cliente1 'Cliente1!2026')"
+body="$(cat "$tmp/body")"
+check "1. POST /bff/session cliente1 returns 200" 200 "$code"
+contains "1. body has username cliente1" '"username":"cliente1"' "$body"
+contains "1. body has role CLIENTE" '"role":"CLIENTE"' "$body"
+if grep -qi 'accessToken' <<<"$body"; then fail "1. body must not expose accessToken"; else pass "1. body has no accessToken"; fi
+cookie_line="$(grep -i '^set-cookie: banking_session=' "$tmp/headers" || true)"
+contains "1. cookie banking_session is HttpOnly" 'httponly' "$(tr 'A-Z' 'a-z' <<<"$cookie_line")"
+contains "1. cookie banking_session is SameSite=Strict" 'samesite=strict' "$(tr 'A-Z' 'a-z' <<<"$cookie_line")"
+
+# 2. Current session
+code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar_c" "$bff/bff/session")"
+check "2. GET /bff/session returns 200" 200 "$code"
+
+# 3. Wrong password
+code="$(login "$jar_bad" cliente1 'wrong-password')"
+check "3. wrong password returns 401" 401 "$code"
+contains "3. problem code INVALID_CREDENTIALS" INVALID_CREDENTIALS "$(cat "$tmp/body")"
+
+# 4. Role enforcement: operator cannot list accounts
+code="$(login "$jar_o" operador1 'Operador1!2026')"
+check "4. POST /bff/session operador1 returns 200" 200 "$code"
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_o" "$bff/api/v1/accounts")"
+check "4. operador1 GET /api/v1/accounts returns 403" 403 "$code"
+contains "4. problem code FORBIDDEN" FORBIDDEN "$(cat "$tmp/body")"
+
+# 5. Logout
+code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$jar_c" -c "$jar_c" "$bff/bff/session")"
+check "5. DELETE /bff/session returns 204" 204 "$code"
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/bff/session")"
+check "5. GET /bff/session after logout returns 401" 401 "$code"
+contains "5. problem code NO_SESSION" NO_SESSION "$(cat "$tmp/body")"
+
+# 6. Audit trail (the SA password is read inside the container and never printed)
+echo "== Audit"
+sql() {
+	"${compose[@]}" exec -T sqlserver bash -c \
+		'/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d banking -h -1 -W -b -Q "SET NOCOUNT ON; $1"' _ "$1"
+}
+audit_count() { sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE action='$1' AND actor='$2'" | tr -d '[:space:]'; }
+for pair in "LOGIN_SUCCEEDED cliente1" "LOGIN_FAILED cliente1" "ACCESS_DENIED operador1"; do
+	read -r action actor <<<"$pair"
+	n="$(audit_count "$action" "$actor")"
+	if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "6. audit has $action for $actor ($n)"; else fail "6. audit missing $action for $actor (got '$n')"; fi
+done
+leaks="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE CONCAT(actor,'|',role,'|',action,'|',resource,'|',result,'|',ip,'|',correlation_id,'|',detail) LIKE '%Cliente1!2026%'" | tr -d '[:space:]')"
+check "6. no audit row contains the password" 0 "$leaks"
+
+echo
+if ((failures > 0)); then
+	echo "E2E FAILED: $failures check(s) failed."
+	exit 1
+fi
+echo "E2E OK: all checks passed."
