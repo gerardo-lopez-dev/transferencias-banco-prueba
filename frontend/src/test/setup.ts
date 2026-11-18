@@ -18,6 +18,12 @@ Object.defineProperty(window, 'matchMedia', {
   }),
 })
 
+// Radix Select needs these pointer and scroll APIs, which jsdom does not implement.
+Element.prototype.hasPointerCapture ??= () => false
+Element.prototype.setPointerCapture ??= () => {}
+Element.prototype.releasePointerCapture ??= () => {}
+Element.prototype.scrollIntoView ??= () => {}
+
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   cleanup()

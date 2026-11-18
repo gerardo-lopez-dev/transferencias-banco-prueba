@@ -55,4 +55,10 @@ describe('AccountsPage', () => {
     expect(alert).toHaveTextContent('Ocurrió un error inesperado')
     expect(alert).toHaveTextContent('test-correlation-id')
   })
+
+  it('links «Transferir» to the transfer page', async () => {
+    server.use(http.get(url('/api/v1/accounts'), () => HttpResponse.json([pyg])))
+    renderWithProviders(<AccountsPage />)
+    expect(await screen.findByRole('link', { name: 'Transferir' })).toHaveAttribute('href', '/transferir')
+  })
 })

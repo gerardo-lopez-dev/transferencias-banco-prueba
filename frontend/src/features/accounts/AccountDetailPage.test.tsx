@@ -80,6 +80,7 @@ describe('AccountDetailPage', () => {
     expect(await screen.findByRole('heading', { name: '****1234' })).toBeInTheDocument()
     expect(screen.getByText('PYG')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Mis cuentas/ })).toHaveAttribute('href', '/cuentas')
+    expect(screen.getByRole('link', { name: 'Transferir' })).toHaveAttribute('href', `/transferir?from=${ID}`)
 
     const rows = await screen.findAllByTestId('entry-row')
     expect(rows).toHaveLength(2)

@@ -181,6 +181,52 @@ code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/accoun
 check "E3. from after to returns 400" 400 "$code"
 contains "E3. problem code INVALID_REQUEST" INVALID_REQUEST "$(cat "$tmp/body")"
 
+# 4d. Transfers: idempotent POST, insufficient funds and a missing key. The expected balances come from the
+# balance read right before (the database volume may already hold earlier transfers).
+echo "== Transfers"
+dest_number="2000004321" # cliente2 PYG ****4321
+transfer_amount=1000000
+balance_of() { # balance_of <account-id>: PYG/USD balance text of a cliente1 account
+	curl -s -b "$jar_c" "$bff/api/v1/accounts" | grep -o "\"id\":\"$1\"[^}]*" | grep -o '"balance":"[^"]*"' | cut -d'"' -f4
+}
+post_transfer() { # post_transfer <key|-> <amount>  -> body in $tmp/body, prints status
+	local key_header=()
+	[[ "$1" != "-" ]] && key_header=(-H "Idempotency-Key: $1")
+	curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" -H 'Content-Type: application/json' "${key_header[@]}" \
+		-d "{\"sourceAccountId\":\"$own_id\",\"destinationAccountNumber\":\"$dest_number\",\"amount\":\"$2\",\"description\":\"e2e\"}" \
+		"$bff/api/v1/transfers"
+}
+balance_before="$(balance_of "$own_id")"
+key="$(cat /proc/sys/kernel/random/uuid)"
+code="$(post_transfer "$key" "$transfer_amount")"
+body="$(cat "$tmp/body")"
+check "T1. POST /api/v1/transfers returns 201" 201 "$code"
+contains "T1. status COMPLETADA" '"status":"COMPLETADA"' "$body"
+contains "T1. amount is text 1000000" '"amount":"1000000"' "$body"
+contains "T1. destination is masked" '"destinationMaskedNumber":"****4321"' "$body"
+if grep -qF -- "$dest_number" <<<"$body"; then fail "T1. body must not expose the full destination number"; else pass "T1. body has no full destination number"; fi
+first_id="$(grep -o '"id":"[^"]*"' <<<"$body" | head -n1 | cut -d'"' -f4)"
+
+code="$(post_transfer "$key" "$transfer_amount")"
+body="$(cat "$tmp/body")"
+check "T2. same key and body returns 201 again" 201 "$code"
+check "T2. same transfer id" "$first_id" "$(grep -o '"id":"[^"]*"' <<<"$body" | head -n1 | cut -d'"' -f4)"
+check "T2. debited exactly once" "$((balance_before - transfer_amount))" "$(balance_of "$own_id")"
+
+code="$(post_transfer "$key" "$((transfer_amount + 1))")"
+check "T3. same key with another amount returns 422" 422 "$code"
+contains "T3. problem code IDEMPOTENCY_KEY_REUSED" IDEMPOTENCY_KEY_REUSED "$(cat "$tmp/body")"
+
+balance_now="$(balance_of "$own_id")"
+code="$(post_transfer "$(cat /proc/sys/kernel/random/uuid)" "$((balance_now + 1))")"
+check "T4. amount larger than the balance returns 422" 422 "$code"
+contains "T4. problem code INSUFFICIENT_FUNDS" INSUFFICIENT_FUNDS "$(cat "$tmp/body")"
+check "T4. balance unchanged after the rejection" "$balance_now" "$(balance_of "$own_id")"
+
+code="$(post_transfer - "$transfer_amount")"
+check "T5. missing Idempotency-Key returns 400" 400 "$code"
+contains "T5. problem code IDEMPOTENCY_KEY_MISSING" IDEMPOTENCY_KEY_MISSING "$(cat "$tmp/body")"
+
 # 5. Logout
 code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$jar_c" -c "$jar_c" "$bff/bff/session")"
 check "5. DELETE /bff/session returns 204" 204 "$code"
@@ -202,6 +248,8 @@ for pair in "LOGIN_SUCCEEDED cliente1" "LOGIN_FAILED cliente1" "ACCESS_DENIED op
 done
 n="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE action='ACCOUNT_ACCESS_DENIED' AND actor='cliente1' AND resource='account:$foreign_id'" | tr -d '[:space:]')"
 if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "A3. audit has ACCOUNT_ACCESS_DENIED for cliente1 on account:$foreign_id ($n)"; else fail "A3. audit missing ACCOUNT_ACCESS_DENIED for cliente1 (got '$n')"; fi
+n="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE action='TRANSFER_COMPLETED' AND actor='cliente1' AND resource='transfer:$first_id'" | tr -d '[:space:]')"
+if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "T6. audit has TRANSFER_COMPLETED for transfer:$first_id ($n)"; else fail "T6. audit missing TRANSFER_COMPLETED for transfer:$first_id (got '$n')"; fi
 leaks="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE CONCAT(actor,'|',role,'|',action,'|',resource,'|',result,'|',ip,'|',correlation_id,'|',detail) LIKE '%Cliente1!2026%'" | tr -d '[:space:]')"
 check "6. no audit row contains the password" 0 "$leaks"
 

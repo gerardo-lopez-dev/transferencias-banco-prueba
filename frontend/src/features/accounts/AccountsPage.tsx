@@ -1,4 +1,6 @@
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Link } from 'react-router'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '../../api/client'
 import { messageFor } from '../../shared/errors'
@@ -45,7 +47,12 @@ function AccountsContent() {
 export function AccountsPage() {
   return (
     <section className="space-y-4">
-      <h2 className="text-2xl font-semibold text-primary">Mis cuentas</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-2xl font-semibold text-primary">Mis cuentas</h2>
+        <Button asChild>
+          <Link to="/transferir">Transferir</Link>
+        </Button>
+      </div>
       <AccountsContent />
     </section>
   )

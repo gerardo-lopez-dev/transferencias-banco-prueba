@@ -162,9 +162,16 @@ export function AccountDetailPage() {
           <h2 className="font-mono text-2xl font-semibold text-primary">{data.maskedNumber}</h2>
           <Badge variant="outline">{data.currency}</Badge>
         </div>
-        <div className="text-right">
-          <p className="text-sm text-muted-foreground">Saldo disponible</p>
-          <p className="text-2xl font-semibold tabular-nums">{formatMoney(data.balance, data.currency)}</p>
+        <div className="flex flex-wrap items-center gap-4">
+          {data.status === 'ACTIVE' && (
+            <Button asChild>
+              <Link to={`/transferir?from=${encodeURIComponent(data.id)}`}>Transferir</Link>
+            </Button>
+          )}
+          <div className="text-right">
+            <p className="text-sm text-muted-foreground">Saldo disponible</p>
+            <p className="text-2xl font-semibold tabular-nums">{formatMoney(data.balance, data.currency)}</p>
+          </div>
         </div>
       </header>
       <EntriesSection account={data} />

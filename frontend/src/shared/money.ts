@@ -20,3 +20,35 @@ export function formatMoney(amount: string, currency: Currency): string {
   }) as unknown as TextNumberFormat
   return formatter.format(amount)
 }
+
+/**
+ * Validates and normalises an amount typed by the user, always as text (CONSTITUTION VI-bis.2):
+ * it never goes through `number`. Returns the API format (`1500000`, `10.50`) or `null` if invalid.
+ *  - PYG: digits only; "." thousands separators are stripped.
+ *  - USD: up to 2 decimals, "," or "." as the decimal separator; padded to 2 decimals.
+ * The amount must be greater than zero.
+ */
+export function normalizeAmount(input: string, currency: Currency): string | null {
+  const text = input.trim()
+  let normalized: string
+  if (currency === 'PYG') {
+    const digits = text.replace(/\./g, '')
+    if (!/^\d+$/.test(digits)) return null
+    normalized = digits
+  } else {
+    const dotted = text.replace(',', '.')
+    const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(dotted)
+    if (!match) return null
+    normalized = `${match[1]}.${(match[2] ?? '').padEnd(2, '0')}`
+  }
+  if (!/[1-9]/.test(normalized)) return null
+  return normalized.replace(/^0+(?=\d)/, '')
+}
+
+/** Daily transfer limit per customer and currency (mirrors the backend default, ADR-032). */
+export const DAILY_LIMIT: Record<Currency, string> = { PYG: '20000000', USD: '3000.00' }
+
+/** Masks a full account number the way the API does: `****` + last four digits. */
+export function maskNumber(accountNumber: string): string {
+  return `****${accountNumber.slice(-4)}`
+}
