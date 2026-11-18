@@ -44,12 +44,12 @@ src/
 | `BFF_COOKIE_SECURE` | `true` en producción (HTTPS); `false` solo en local |
 | `FRONTEND_DIST` *(opcional)* | Carpeta del frontend compilado, para servirlo desde el mismo origen |
 
-En desarrollo se leen de `../.env` (`node --env-file`).
+En desarrollo se leen de `bff/.env` (`node --env-file=.env`). Se crea desde `.env.example` con `../scripts/init-env.sh` o copiando el `.env.bff` recibido por correo. `.env` nunca se commitea.
 
 ## Correr
 ```bash
 npm ci
-npm run dev      # tsx watch, lee ../.env
+npm run dev      # tsx watch, lee .env
 npm run build && npm start
 ```
 
