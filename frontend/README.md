@@ -36,6 +36,9 @@ src/
 - Ante un **401 de la API**, la app muestra «Tu sesión expiró. Volvé a ingresar.» y vuelve al login.
 - **Sin configuración por entorno:** el mismo build sirve en todos los entornos.
 
+## Configuración
+La única variable es `BFF_URL` (por defecto `http://localhost:3000`), en `frontend/.env` (se crea desde `.env.example` con `../scripts/init-env.sh` o copiando el `.env.frontend` recibido por correo). La usa **solo** el proxy del servidor de desarrollo de Vite y **nunca entra al bundle**: no se agregan variables `VITE_*` con URLs ni secretos. `.env` nunca se commitea.
+
 ## Correr
 ```bash
 npm ci
