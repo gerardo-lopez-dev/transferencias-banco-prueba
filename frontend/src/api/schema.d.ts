@@ -70,6 +70,9 @@ export interface components {
             tokenType: "Bearer";
             /** @description Token lifetime in seconds. */
             expiresIn: number;
+            username: string;
+            /** @enum {string} */
+            role: "CLIENTE" | "OPERADOR";
         };
         Account: {
             /** Format: uuid */
@@ -200,7 +203,27 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
+            /** @description Invalid credentials (code `INVALID_CREDENTIALS`, same body for unknown user, wrong password and inactive user) */
+            401: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "urn:bancoprueba:problem:invalid-credentials",
+                     *       "title": "Credenciales inválidas",
+                     *       "status": 401,
+                     *       "detail": "Usuario o contraseña inválidos.",
+                     *       "instance": "/api/v1/auth/login",
+                     *       "code": "INVALID_CREDENTIALS",
+                     *       "correlationId": "6f1c2b7e-0d1a-4c55-9d5b-3b0f4a2f9a10"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             500: components["responses"]["InternalError"];
         };
     };

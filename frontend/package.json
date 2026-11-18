@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts && node scripts/prepend-header.mjs src/api/schema.d.ts",
+    "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts && node scripts/prepend-header.mjs src/api/schema.d.ts app/api/openapi.yaml && openapi-typescript ../api/bff.openapi.yaml -o src/api/bff-schema.d.ts && node scripts/prepend-header.mjs src/api/bff-schema.d.ts app/api/bff.openapi.yaml",
     "test": "vitest run"
   },
   "dependencies": {
