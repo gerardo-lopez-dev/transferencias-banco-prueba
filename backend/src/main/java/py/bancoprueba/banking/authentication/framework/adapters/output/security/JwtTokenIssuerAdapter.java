@@ -16,8 +16,8 @@ import py.bancoprueba.banking.authentication.domain.vo.IssuedToken;
 import py.bancoprueba.banking.authentication.domain.vo.Role;
 import py.bancoprueba.banking.authentication.application.ports.output.TokenIssuerOutputPort;
 import py.bancoprueba.banking.authentication.domain.entity.User;
-import py.bancoprueba.banking.shared.security.JwtClaims;
-import py.bancoprueba.banking.shared.security.JwtProperties;
+import py.bancoprueba.banking.shared.framework.security.JwtClaims;
+import py.bancoprueba.banking.shared.framework.security.JwtProperties;
 
 /** Issues the HS256 access token (D2). {@code customer_id} is present only for CLIENTE. */
 @Component

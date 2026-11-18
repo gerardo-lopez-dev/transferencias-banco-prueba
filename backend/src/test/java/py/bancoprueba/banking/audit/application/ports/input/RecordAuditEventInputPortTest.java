@@ -21,8 +21,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import py.bancoprueba.banking.TestcontainersConfiguration;
 import py.bancoprueba.banking.audit.application.usecases.RecordAuditEventUseCase;
 import py.bancoprueba.banking.audit.domain.vo.AuditAction;
-import py.bancoprueba.banking.shared.web.CorrelationId;
-import py.bancoprueba.banking.shared.web.RequestContext;
+import py.bancoprueba.banking.shared.framework.web.CorrelationId;
+import py.bancoprueba.banking.shared.framework.web.RequestContext;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest

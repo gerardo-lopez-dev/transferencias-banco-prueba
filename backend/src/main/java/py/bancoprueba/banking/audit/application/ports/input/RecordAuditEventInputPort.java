@@ -12,7 +12,7 @@ import py.bancoprueba.banking.audit.application.ports.output.AuditLogOutputPort;
 import py.bancoprueba.banking.audit.application.usecases.RecordAuditEventUseCase;
 import py.bancoprueba.banking.audit.domain.entity.AuditEvent;
 import py.bancoprueba.banking.audit.domain.vo.AuditAction;
-import py.bancoprueba.banking.shared.web.RequestContext;
+import py.bancoprueba.banking.shared.framework.web.RequestContext;
 
 /**
  * Use case: record an audit event. The time comes from the application clock, and the IP and the

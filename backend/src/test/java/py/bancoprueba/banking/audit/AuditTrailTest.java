@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import py.bancoprueba.banking.TestcontainersConfiguration;
-import py.bancoprueba.banking.shared.web.CorrelationId;
+import py.bancoprueba.banking.shared.framework.web.CorrelationId;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Login and role-denial audit trail, end to end through the real filter chain. */

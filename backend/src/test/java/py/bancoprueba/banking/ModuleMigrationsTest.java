@@ -12,7 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import py.bancoprueba.banking.shared.config.ModuleMigration;
+import py.bancoprueba.banking.shared.framework.config.ModuleMigration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
