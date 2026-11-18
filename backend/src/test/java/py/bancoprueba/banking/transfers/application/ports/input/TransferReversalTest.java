@@ -36,6 +36,7 @@ import py.bancoprueba.banking.accounts.domain.vo.Currency;
 import py.bancoprueba.banking.accounts.domain.vo.EntryType;
 import py.bancoprueba.banking.accounts.domain.vo.Money;
 import py.bancoprueba.banking.accounts.domain.vo.PostingResult;
+import py.bancoprueba.banking.support.RecordingTransferMetrics;
 import py.bancoprueba.banking.transfers.application.ports.output.BusinessDayOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.DailyUsageOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferAuditOutputPort;
@@ -76,6 +77,8 @@ class TransferReversalTest {
 
 	private final PostTransferUseCase postTransfer = mock(PostTransferUseCase.class);
 
+	private final RecordingTransferMetrics metrics = new RecordingTransferMetrics();
+
 	private final TransferAuditOutputPort audit = mock(TransferAuditOutputPort.class);
 
 	private final BusinessDayOutputPort businessDay = mock(BusinessDayOutputPort.class);
@@ -93,7 +96,7 @@ class TransferReversalTest {
 
 	private TransferReversal reversalAt(Instant now) {
 		return new TransferReversal(transfers, dailyUsage, businessDay, postTransfer, audit, new ReversalWindow(WINDOW),
-				Clock.fixed(now, ZoneOffset.UTC));
+				Clock.fixed(now, ZoneOffset.UTC), metrics);
 	}
 
 	private ReverseTransferCommand command(UUID id) {
@@ -133,6 +136,7 @@ class TransferReversalTest {
 		assertThat(transfers.stored(completed.id())).isEqualTo(reversed);
 		verify(audit).reversed(reversed);
 		verify(audit, never()).reversalRejected(any(), anyString());
+		assertThat(metrics.events).containsExactly("reversed");
 	}
 
 	@Test
@@ -226,6 +230,7 @@ class TransferReversalTest {
 
 		verify(audit).reversalRejected(completed.id(), "REVERSAL_INSUFFICIENT_FUNDS");
 		verify(audit, never()).reversed(any());
+		assertThat(metrics.events).isEmpty();
 		assertThat(calls).containsExactly("lockTransfer", "lockUsage", "post");
 		assertThat(transfers.stored(completed.id()).status()).isEqualTo(TransferStatus.COMPLETADA);
 		assertThat(dailyUsage.subtracted).isNull();

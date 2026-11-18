@@ -20,7 +20,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import py.bancoprueba.banking.TestcontainersConfiguration;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Operations: health is public and says nothing about the internals; no other Actuator endpoint is exposed. */
+/**
+ * Operations on a shared port (the MOCK test setup): health is public and says nothing about the internals; no
+ * other Actuator endpoint is open. The management-port behavior (prometheus) is in {@code ManagementPortTest}.
+ */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -41,6 +44,12 @@ class ActuatorExposureTest {
 			.andExpect(jsonPath("$.groups[0]").value("liveness"))
 			.andExpect(jsonPath("$.components").doesNotExist())
 			.andExpect(jsonPath("$.details").doesNotExist());
+	}
+
+	@Test
+	void prometheusNeedsATokenWhenActuatorHasNoPortOfItsOwn() throws Exception {
+		// Without management.server.port (as in these tests) nothing opens it: it stays behind the JWT rule.
+		assertThat(mvc.perform(get("/actuator/prometheus")).andReturn().getResponse().getStatus()).isEqualTo(401);
 	}
 
 	@Test

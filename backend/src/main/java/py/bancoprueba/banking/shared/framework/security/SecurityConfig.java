@@ -1,5 +1,6 @@
 package py.bancoprueba.banking.shared.framework.security;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -18,6 +19,22 @@ import org.springframework.security.web.SecurityFilterChain;
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
+
+	/**
+	 * Operations (RA4, D2): health, info and prometheus are open to the scraper, but only when Actuator has its own
+	 * port ({@code management.server.port}). Actuator is not mapped on the API port then, so these paths answer 404
+	 * there; without a management port this chain is not created and the paths stay behind the token.
+	 */
+	@Bean
+	@Order(0)
+	@ConditionalOnProperty("management.server.port")
+	SecurityFilterChain managementFilterChain(HttpSecurity http) {
+		http.securityMatcher("/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus")
+			.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+			.csrf(AbstractHttpConfigurer::disable)
+			.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+		return http.build();
+	}
 
 	/** API docs are public only in the local profile. */
 	@Bean

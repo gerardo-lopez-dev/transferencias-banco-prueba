@@ -45,6 +45,13 @@ class ArchitectureTest {
 					+ "(Spring @Service and @Transactional are allowed)");
 
 	@ArchTest
+	static final ArchRule application_does_not_know_the_metrics_library = noClasses()
+			.that().resideInAPackage("..application..")
+			.should().dependOnClassesThat().resideInAPackage("io.micrometer..")
+			.allowEmptyShould(true)
+			.because("metrics go through an output port (TransferMetricsOutputPort); only the adapter knows Micrometer (J7)");
+
+	@ArchTest
 	static final ArchRule jpa_entities_live_only_in_output_data_packages = classes()
 			.that().areAnnotatedWith("jakarta.persistence.Entity")
 			.should().resideInAPackage("..framework.adapters.output..data..")

@@ -16,6 +16,7 @@ import py.bancoprueba.banking.accounts.domain.vo.PostingResult;
 import py.bancoprueba.banking.transfers.application.ports.output.BusinessDayOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.DailyUsageOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferAuditOutputPort;
+import py.bancoprueba.banking.transfers.application.ports.output.TransferMetricsOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferOutputPort;
 import py.bancoprueba.banking.transfers.application.usecases.ReverseTransferCommand;
 import py.bancoprueba.banking.transfers.application.usecases.ReverseTransferUseCase;
@@ -55,8 +56,11 @@ public class TransferReversal implements ReverseTransferUseCase {
 
 	private final Clock clock;
 
+	private final TransferMetricsOutputPort metrics;
+
 	TransferReversal(TransferOutputPort transfers, DailyUsageOutputPort dailyUsage, BusinessDayOutputPort businessDay,
-			PostTransferUseCase postTransfer, TransferAuditOutputPort audit, ReversalWindow window, Clock clock) {
+			PostTransferUseCase postTransfer, TransferAuditOutputPort audit, ReversalWindow window, Clock clock,
+			TransferMetricsOutputPort metrics) {
 		this.transfers = transfers;
 		this.dailyUsage = dailyUsage;
 		this.businessDay = businessDay;
@@ -64,6 +68,7 @@ public class TransferReversal implements ReverseTransferUseCase {
 		this.audit = audit;
 		this.window = window;
 		this.clock = clock;
+		this.metrics = metrics;
 	}
 
 	@Override
@@ -106,6 +111,8 @@ public class TransferReversal implements ReverseTransferUseCase {
 		dailyUsage.subtract(transfer.customerId(), amount.currency(), completedDay, amount);
 		transfers.update(reversed);
 		audit.reversed(reversed);
+		// The adapter counts it after the commit, so a rollback is not counted.
+		metrics.reversed();
 		return new TransferDetails(reversed, posting.destination().number().masked());
 	}
 

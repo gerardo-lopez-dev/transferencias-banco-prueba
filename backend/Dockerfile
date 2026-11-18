@@ -18,5 +18,6 @@ RUN groupadd --system app && useradd --system --gid app --no-create-home app
 WORKDIR /app
 COPY --from=build /build/app.jar app.jar
 USER app
-EXPOSE 8080
+# 8080: API · 8081: management (health, info, prometheus)
+EXPOSE 8080 8081
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

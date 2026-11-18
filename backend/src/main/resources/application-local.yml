@@ -12,6 +12,11 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+management:
+  server:
+    # Actuator (health, info, prometheus) lives on its own port, apart from the public API (RA4, D2).
+    port: ${MANAGEMENT_PORT:8081}
+
 # Swagger UI shows the static contract (API first, ADR-018), not one generated from the code.
 springdoc:
   api-docs:
