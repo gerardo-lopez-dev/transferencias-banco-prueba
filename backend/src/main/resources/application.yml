@@ -32,6 +32,17 @@ banking:
     # Access token lifetime: > 0 and at most PT15M.
     ttl: ${JWT_TTL:PT15M}
 
+management:
+  endpoints:
+    web:
+      exposure:
+        # Only health and info: nothing like env, beans or heapdump is ever exposed.
+        include: health,info
+  endpoint:
+    health:
+      # Anonymous callers only see the status, never components or details.
+      show-details: never
+
 server:
   # Finishes in-flight requests before shutting down (factor 7). Each profile defines the port.
   shutdown: graceful

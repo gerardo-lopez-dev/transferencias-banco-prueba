@@ -13,3 +13,9 @@ banking:
 server:
   # The port is assigned by the platform (factor 11, Hoffman: «Port Binding»).
   port: ${SERVER_PORT}
+
+logging:
+  structured:
+    format:
+      # One JSON object per line (ECS): a CR/LF in a logged value cannot forge a log line (CONSTITUTION §II.6).
+      console: ecs
