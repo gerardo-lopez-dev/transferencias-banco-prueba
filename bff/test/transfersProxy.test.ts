@@ -11,6 +11,10 @@ const CREATED_BODY =
 const INSUFFICIENT_BODY =
   '{"type":"about:blank","title":"Unprocessable","status":422,"code":"INSUFFICIENT_FUNDS","detail":"Saldo insuficiente","transferId":"t2"}';
 
+const ALREADY_REVERSED_BODY =
+  '{"type":"about:blank","title":"Conflict","status":409,"code":"TRANSFER_ALREADY_REVERSED","detail":"La transferencia ya estaba reversada."}';
+const PAGE_BODY = '{"items":[],"page":2,"size":10,"totalItems":20,"totalPages":2}';
+
 type Seen = { authorization?: string; cookie?: string; correlationId?: string; idempotencyKey?: string; body?: string };
 
 describe('transfers through the API proxy', () => {
@@ -41,6 +45,14 @@ describe('transfers through the API proxy', () => {
         await new Promise((resolve) => setTimeout(resolve, 1200));
       }
       return reply.code(201).type('application/json').send(CREATED_BODY);
+    });
+    upstream.post('/api/v1/operations/transfers/t1/reversal', async (request, reply) => {
+      record(request.headers, request.body);
+      return reply.code(409).type('application/problem+json').send(ALREADY_REVERSED_BODY);
+    });
+    upstream.get('/api/v1/transfers', async (request, reply) => {
+      record(request.headers, request.url);
+      return reply.code(200).type('application/json').send(PAGE_BODY);
     });
     await upstream.listen({ port: 0, host: '127.0.0.1' });
     const address = upstream.server.address();
@@ -146,5 +158,30 @@ describe('transfers through the API proxy', () => {
     await down.close();
     expect(res.statusCode).toBe(502);
     expect((await res.json<{ code: string }>()).code).toBe('UPSTREAM_UNAVAILABLE');
+  });
+
+  it('passes a reversal body through and returns its 409 problem+json untouched', async () => {
+    const cookie = await login();
+    const body = '{"reason":"Error del cliente"}';
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/operations/transfers/t1/reversal',
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: body,
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.body).toBe(ALREADY_REVERSED_BODY);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(seen[0]?.body).toBe(body);
+    expect(seen[0]?.authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it('forwards the transfers list query string as is', async () => {
+    const cookie = await login();
+    const res = await app.inject({ method: 'GET', url: '/api/v1/transfers?page=2&size=10', headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe(PAGE_BODY);
+    expect(seen[0]?.body).toBe('/api/v1/transfers?page=2&size=10');
   });
 });
