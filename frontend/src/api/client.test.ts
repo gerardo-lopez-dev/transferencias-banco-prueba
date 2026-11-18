@@ -36,4 +36,23 @@ describe('api client', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ code: 'NETWORK_ERROR' })
   })
+
+  it('starts the correlation in the browser: every request carries a UUID X-Correlation-Id', async () => {
+    const seen: (string | null)[] = []
+    server.use(
+      http.get(url('/api/v1/accounts'), ({ request }) => {
+        seen.push(request.headers.get('X-Correlation-Id'))
+        return HttpResponse.json([])
+      }),
+    )
+
+    await api.get('/api/v1/accounts')
+    await api.get('/api/v1/accounts')
+
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    expect(seen).toHaveLength(2)
+    expect(seen[0]).toMatch(uuid)
+    expect(seen[1]).toMatch(uuid)
+    expect(seen[0]).not.toBe(seen[1])
+  })
 })
