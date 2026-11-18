@@ -1,9 +1,28 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
+import { AccountsPage } from '../features/accounts/AccountsPage'
+import { LoginPage } from '../features/authentication/LoginPage'
+import { RequireRole } from '../features/authentication/RequireRole'
+import { RootRedirect } from '../features/authentication/RootRedirect'
+import { OperationsPage } from '../features/operations/OperationsPage'
 import { Layout, NotFound } from './Layout'
+import { setSessionExpiryNavigator } from './sessionExpiry'
 
 export const routes: RouteObject[] = [
-  { path: '/', element: <Layout /> },
+  { path: '/login', element: <LoginPage /> },
+  { path: '/', element: <RootRedirect /> },
+  {
+    // Route guards are UX only: the API authorizes every call (CONSTITUTION VI-bis).
+    element: <RequireRole role="CLIENTE" />,
+    children: [{ element: <Layout />, children: [{ path: '/cuentas', element: <AccountsPage /> }] }],
+  },
+  {
+    element: <RequireRole role="OPERADOR" />,
+    children: [{ element: <Layout />, children: [{ path: '/operaciones', element: <OperationsPage /> }] }],
+  },
   { path: '*', element: <NotFound /> },
 ]
 
 export const router = createBrowserRouter(routes)
+
+// The query client reports expired sessions through this hook (no circular import).
+setSessionExpiryNavigator((to) => router.navigate(to, { replace: true }))

@@ -26,6 +26,7 @@ El backend usa **arquitectura hexagonal** (puertos y adaptadores, Alistair Cockb
 - **Guía de carpetas del backend** (qué va y qué no va en cada una): **[backend/docs/hexagonal-structure.md](backend/docs/hexagonal-structure.md)**
 - **README del backend** (módulos, configuración, cómo correrlo): [backend/README.md](backend/README.md)
 - **README del BFF** (por qué existe, endpoints, estructura, configuración): [bff/README.md](bff/README.md)
+- **README del frontend** (pantallas, estructura, pruebas): [frontend/README.md](frontend/README.md)
 
 **[docs/architecture.md](docs/architecture.md)** explica:
 - cómo se conectan los componentes;
