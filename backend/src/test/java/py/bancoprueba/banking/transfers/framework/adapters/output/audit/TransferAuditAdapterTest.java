@@ -78,6 +78,52 @@ class TransferAuditAdapterTest {
 	}
 
 	@Test
+	void reversedWritesTheOperatorEventWithTheTransactionAndRollsBackWithIt() {
+		Transfer reversed = pending(UUID.randomUUID()).complete(Instant.now()).reverse(Instant.now(), "operador1",
+				"dato personal", java.time.Duration.ofHours(24));
+		TransactionTemplate tx = new TransactionTemplate(transactionManager);
+
+		tx.executeWithoutResult(status -> audit.reversed(reversed));
+		Map<String, Object> event = events(reversed).get(0);
+		assertThat(event.get("action")).isEqualTo("TRANSFER_REVERSED");
+		assertThat(event.get("role")).isEqualTo("OPERADOR");
+		assertThat(event.get("result")).isEqualTo("REVERSADA");
+		assertThat(event.toString()).doesNotContain("dato personal");
+
+		Transfer other = pending(UUID.randomUUID()).complete(Instant.now()).reverse(Instant.now(), "operador1", null,
+				java.time.Duration.ofHours(24));
+		tx.executeWithoutResult(status -> {
+			audit.reversed(other);
+			status.setRollbackOnly();
+		});
+		assertThat(events(other)).isEmpty();
+	}
+
+	@Test
+	void aRejectedReversalAndAForeignAccessSurviveTheRollbackOfTheCaller() {
+		UUID rejectedId = UUID.randomUUID();
+		UUID foreignId = UUID.randomUUID();
+		TransactionTemplate tx = new TransactionTemplate(transactionManager);
+
+		tx.executeWithoutResult(status -> {
+			audit.reversalRejected(rejectedId, "REVERSAL_WINDOW_EXPIRED");
+			audit.foreignAccess(foreignId);
+			status.setRollbackOnly();
+		});
+
+		Map<String, Object> rejected = jdbc.queryForMap("SELECT * FROM audit.tbq_audit_log WHERE resource = ?",
+				"transfer:" + rejectedId);
+		assertThat(rejected.get("action")).isEqualTo("REVERSAL_REJECTED");
+		assertThat(rejected.get("role")).isEqualTo("OPERADOR");
+		assertThat(rejected.get("result")).isEqualTo("REVERSAL_WINDOW_EXPIRED");
+		Map<String, Object> foreign = jdbc.queryForMap("SELECT * FROM audit.tbq_audit_log WHERE resource = ?",
+				"transfer:" + foreignId);
+		assertThat(foreign.get("action")).isEqualTo("TRANSFER_ACCESS_DENIED");
+		assertThat(foreign.get("role")).isEqualTo("CLIENTE");
+		assertThat(foreign.get("result")).isEqualTo("NOT_FOUND");
+	}
+
+	@Test
 	void aRollbackAlsoRemovesTheEvent() {
 		Transfer completed = pending(UUID.randomUUID()).complete(Instant.now());
 		TransactionTemplate tx = new TransactionTemplate(transactionManager);

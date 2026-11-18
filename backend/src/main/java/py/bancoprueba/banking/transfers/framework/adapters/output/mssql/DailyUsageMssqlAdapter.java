@@ -42,6 +42,11 @@ class DailyUsageMssqlAdapter implements DailyUsageOutputPort {
 			WHERE customer_id = :customerId AND currency = CAST(:currency AS CHAR(3)) AND business_day = :businessDay
 			""";
 
+	private static final String SUBTRACT = """
+			UPDATE transfers.tbq_daily_usage SET total = total - :amount
+			WHERE customer_id = :customerId AND currency = CAST(:currency AS CHAR(3)) AND business_day = :businessDay
+			""";
+
 	private final EntityManager entityManager;
 
 	DailyUsageMssqlAdapter(EntityManager entityManager) {
@@ -77,6 +82,25 @@ class DailyUsageMssqlAdapter implements DailyUsageOutputPort {
 			.executeUpdate();
 		if (rows != 1) {
 			throw new IllegalStateException("The daily usage must be locked (lockForUpdate) before adding to it");
+		}
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void subtract(UUID customerId, Currency currency, LocalDate businessDay, Money amount) {
+		if (amount.currency() != currency) {
+			throw new CurrencyMismatchException("The amount is in " + amount.currency() + ", not in " + currency);
+		}
+		// total >= 0 is a CHECK of the table: a total that would go negative means the usage and the transfers
+		// disagree, and the database refuses it (the reversal rolls back).
+		int rows = entityManager.createNativeQuery(SUBTRACT)
+			.setParameter("amount", amount.amount())
+			.setParameter("customerId", customerId)
+			.setParameter("currency", currency.name())
+			.setParameter("businessDay", businessDay)
+			.executeUpdate();
+		if (rows != 1) {
+			throw new IllegalStateException("The daily usage must be locked (lockForUpdate) before subtracting from it");
 		}
 	}
 

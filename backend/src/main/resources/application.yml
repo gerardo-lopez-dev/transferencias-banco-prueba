@@ -32,6 +32,8 @@ banking:
     daily-limit:
       pyg: 20000000
       usd: 3000.00
+    # How long after its completion a transfer can be reversed (and how far back the operator's list goes). > 0.
+    reversal-window: PT24H
   jwt:
     # base64, >= 32 bytes (openssl rand -base64 48). No default: empty fails the startup (JwtProperties).
     secret: ${JWT_SECRET:}

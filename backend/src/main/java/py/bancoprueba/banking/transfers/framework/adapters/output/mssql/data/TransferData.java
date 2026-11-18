@@ -13,7 +13,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** Row of {@code transfers.tbq_transfers}. Mutable only in its outcome: status, reason and completion date. */
+/** Row of {@code transfers.tbq_transfers}. Mutable only in its outcome: status, reason, completion date and reversal data. */
 @Entity
 @Table(schema = "transfers", name = "tbq_transfers")
 public class TransferData {
@@ -58,12 +58,24 @@ public class TransferData {
 	@Column(name = "completed_at")
 	private LocalDateTime completedAt;
 
+	@Column(name = "reversed_at")
+	private LocalDateTime reversedAt;
+
+	@Nationalized
+	@Column(name = "reversed_by", length = 50)
+	private String reversedBy;
+
+	@Nationalized
+	@Column(name = "reversal_reason", length = 140)
+	private String reversalReason;
+
 	protected TransferData() {
 	}
 
 	public TransferData(UUID id, UUID customerId, UUID sourceAccountId, UUID destinationAccountId,
 			String destinationLast4, BigDecimal amount, String currency, String description, String status,
-			String rejectionReason, LocalDateTime createdAt, LocalDateTime completedAt) {
+			String rejectionReason, LocalDateTime createdAt, LocalDateTime completedAt, LocalDateTime reversedAt,
+			String reversedBy, String reversalReason) {
 		this.id = id;
 		this.customerId = customerId;
 		this.sourceAccountId = sourceAccountId;
@@ -76,13 +88,20 @@ public class TransferData {
 		this.rejectionReason = rejectionReason;
 		this.createdAt = createdAt;
 		this.completedAt = completedAt;
+		this.reversedAt = reversedAt;
+		this.reversedBy = reversedBy;
+		this.reversalReason = reversalReason;
 	}
 
-	/** The only change a transfer goes through: its outcome. */
-	public void applyOutcome(String status, String rejectionReason, LocalDateTime completedAt) {
+	/** The only change a transfer goes through: its outcome (and, for a reversal, who reversed it and when). */
+	public void applyOutcome(String status, String rejectionReason, LocalDateTime completedAt,
+			LocalDateTime reversedAt, String reversedBy, String reversalReason) {
 		this.status = status;
 		this.rejectionReason = rejectionReason;
 		this.completedAt = completedAt;
+		this.reversedAt = reversedAt;
+		this.reversedBy = reversedBy;
+		this.reversalReason = reversalReason;
 	}
 
 	public UUID getId() {
@@ -131,6 +150,18 @@ public class TransferData {
 
 	public LocalDateTime getCompletedAt() {
 		return completedAt;
+	}
+
+	public LocalDateTime getReversedAt() {
+		return reversedAt;
+	}
+
+	public String getReversedBy() {
+		return reversedBy;
+	}
+
+	public String getReversalReason() {
+		return reversalReason;
 	}
 
 }

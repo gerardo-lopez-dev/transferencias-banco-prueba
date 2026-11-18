@@ -18,14 +18,20 @@ import py.bancoprueba.banking.accounts.domain.exception.InvalidMoneyException;
 import py.bancoprueba.banking.shared.framework.web.Problems;
 import py.bancoprueba.banking.transfers.domain.exception.IdempotencyKeyMissingException;
 import py.bancoprueba.banking.transfers.domain.exception.InvalidIdempotencyKeyException;
+import py.bancoprueba.banking.transfers.domain.exception.ReversalInsufficientFundsException;
+import py.bancoprueba.banking.transfers.domain.exception.ReversalWindowExpiredException;
+import py.bancoprueba.banking.transfers.domain.exception.TransferAlreadyReversedException;
+import py.bancoprueba.banking.transfers.domain.exception.TransferNotFoundException;
+import py.bancoprueba.banking.transfers.domain.exception.TransferNotReversibleException;
 import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
 
 /**
- * problem+json of the transfers endpoint. It only applies to {@link TransferController} and runs before the global
+ * problem+json of the transfers endpoints. It only applies to {@link TransferController} and {@link OperationsController}
+ * and runs before the global
  * handler, which would otherwise turn these exceptions into a 500. The 422 carries the {@code code} (the rejection
  * reason) and the {@code transferId} of the recorded RECHAZADA transfer.
  */
-@RestControllerAdvice(assignableTypes = TransferController.class)
+@RestControllerAdvice(assignableTypes = { TransferController.class, OperationsController.class })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class TransferExceptionHandler {
 
@@ -39,6 +45,37 @@ class TransferExceptionHandler {
 				text.detail(), request);
 		problem.setProperty("transferId", ex.transferId());
 		return respond(problem);
+	}
+
+	@ExceptionHandler(TransferNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleNotFound(HttpServletRequest request) {
+		return respond(Problems.of(HttpStatus.NOT_FOUND, "TRANSFER_NOT_FOUND", "Transferencia no encontrada",
+				"No encontramos la transferencia.", request));
+	}
+
+	@ExceptionHandler(TransferAlreadyReversedException.class)
+	ResponseEntity<ProblemDetail> handleAlreadyReversed(HttpServletRequest request) {
+		return respond(Problems.of(HttpStatus.CONFLICT, "TRANSFER_ALREADY_REVERSED", "Transferencia ya reversada",
+				"La transferencia ya estaba reversada.", request));
+	}
+
+	@ExceptionHandler(ReversalWindowExpiredException.class)
+	ResponseEntity<ProblemDetail> handleWindowExpired(HttpServletRequest request) {
+		return respond(Problems.of(HttpStatus.UNPROCESSABLE_CONTENT, "REVERSAL_WINDOW_EXPIRED",
+				"Ventana de reversa vencida", "Pasaron más de 24 horas desde que se completó.", request));
+	}
+
+	@ExceptionHandler(TransferNotReversibleException.class)
+	ResponseEntity<ProblemDetail> handleNotReversible(HttpServletRequest request) {
+		return respond(Problems.of(HttpStatus.UNPROCESSABLE_CONTENT, "TRANSFER_NOT_REVERSIBLE",
+				"Transferencia no reversible", "Solo se pueden reversar transferencias completadas.", request));
+	}
+
+	@ExceptionHandler(ReversalInsufficientFundsException.class)
+	ResponseEntity<ProblemDetail> handleReversalWithoutFunds(HttpServletRequest request) {
+		return respond(Problems.of(HttpStatus.UNPROCESSABLE_CONTENT, "REVERSAL_INSUFFICIENT_FUNDS",
+				"Saldo insuficiente para la reversa", "La cuenta de destino no tiene saldo para devolver el dinero.",
+				request));
 	}
 
 	@ExceptionHandler(IdempotencyKeyReusedException.class)

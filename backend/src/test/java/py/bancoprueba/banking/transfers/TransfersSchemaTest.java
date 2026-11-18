@@ -40,7 +40,7 @@ class TransfersSchemaTest {
 		List<String> versions = jdbc.queryForList(
 				"SELECT version FROM transfers.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank",
 				String.class);
-		assertThat(versions).containsExactly("1");
+		assertThat(versions).containsExactly("1", "2");
 		for (String table : List.of("tbq_transfers", "tbq_idempotency_keys", "tbq_daily_usage")) {
 			assertThat(tableCount("transfers", table)).as(table).isEqualTo(1);
 			assertThat(tableCount("dbo", table)).as("dbo." + table).isZero();
@@ -69,7 +69,7 @@ class TransfersSchemaTest {
 		insertTransfer(source, "PENDIENTE", null, "100", "PYG");
 		insertTransfer(source, "COMPLETADA", null, "100", "PYG");
 		insertTransfer(source, "RECHAZADA", "INSUFFICIENT_FUNDS", "100", "PYG");
-		insertTransfer(source, "REVERSADA", null, "100", "PYG");
+		insertTransfer(source, "REVERSADA", null, "100", "PYG", true);
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM transfers.tbq_transfers WHERE source_account_id = ?",
 				Integer.class, source.toString())).isEqualTo(4);
 	}
@@ -90,6 +90,62 @@ class TransfersSchemaTest {
 		assertThatThrownBy(() -> insertTransfer(source, "COMPLETADA", "INSUFFICIENT_FUNDS", "100", "PYG"))
 			.isInstanceOf(DataIntegrityViolationException.class)
 			.hasMessageContaining("ck_tbq_transfers_reason");
+	}
+
+	// ---- RFC-006: the reversal columns and their CHECK
+
+	@Test
+	@Transactional
+	void aReversedTransferWithoutDateOrOperatorIsRejected() {
+		UUID source = newAccount();
+
+		assertThatThrownBy(() -> insertTransfer(source, "REVERSADA", null, "100", "PYG", false))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("ck_tbq_transfers_reversal");
+		assertThatThrownBy(() -> jdbc.update(
+				"INSERT INTO transfers.tbq_transfers (id, customer_id, source_account_id, destination_last4, amount, currency, status, created_at, completed_at, reversed_at) VALUES (?, ?, ?, '4321', 100, 'PYG', 'REVERSADA', SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME())",
+				UUID.randomUUID().toString(), ANA.toString(), source.toString()))
+			.hasMessageContaining("ck_tbq_transfers_reversal");
+	}
+
+	@Test
+	@Transactional
+	void reversalDataOnATransferThatIsNotReversedIsRejected() {
+		UUID source = newAccount();
+
+		assertThatThrownBy(() -> jdbc.update(
+				"INSERT INTO transfers.tbq_transfers (id, customer_id, source_account_id, destination_last4, amount, currency, status, created_at, completed_at, reversed_at, reversed_by) VALUES (?, ?, ?, '4321', 100, 'PYG', 'COMPLETADA', SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME(), 'operador1')",
+				UUID.randomUUID().toString(), ANA.toString(), source.toString()))
+			.hasMessageContaining("ck_tbq_transfers_reversal");
+		assertThatThrownBy(() -> jdbc.update(
+				"INSERT INTO transfers.tbq_transfers (id, customer_id, source_account_id, destination_last4, amount, currency, status, created_at, completed_at, reversal_reason) VALUES (?, ?, ?, '4321', 100, 'PYG', 'COMPLETADA', SYSUTCDATETIME(), SYSUTCDATETIME(), 'motivo')",
+				UUID.randomUUID().toString(), ANA.toString(), source.toString()))
+			.hasMessageContaining("ck_tbq_transfers_reversal");
+	}
+
+	@Test
+	@Transactional
+	void aCompletedTransferCanBeReversedAndTheReasonIsOptional() {
+		UUID source = newAccount();
+		UUID id = insertTransfer(source, "COMPLETADA", null, "100", "PYG");
+
+		int rows = jdbc.update(
+				"UPDATE transfers.tbq_transfers SET status = 'REVERSADA', reversed_at = SYSUTCDATETIME(), reversed_by = 'operador1' WHERE id = ?",
+				id.toString());
+
+		assertThat(rows).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT reversal_reason FROM transfers.tbq_transfers WHERE id = ?", String.class,
+				id.toString())).isNull();
+	}
+
+	@Test
+	void theRowsOfRfc005StayValidAndTheReversalColumnsAreNull() {
+		// The seed and the earlier tests of this class leave transfers behind: none of them has reversal data.
+		assertThat(jdbc.queryForObject(
+				"SELECT COUNT(*) FROM transfers.tbq_transfers WHERE status <> 'REVERSADA' AND (reversed_at IS NOT NULL OR reversed_by IS NOT NULL OR reversal_reason IS NOT NULL)",
+				Integer.class)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.indexes WHERE name IN ('ix_tbq_transfers_completed_at', 'ix_tbq_transfers_customer_created')",
+				Integer.class)).isEqualTo(2);
 	}
 
 	@Test
@@ -156,7 +212,19 @@ class TransfersSchemaTest {
 	}
 
 	private UUID insertTransfer(UUID source, String status, String reason, String amount, String currency) {
+		return insertTransfer(source, status, reason, amount, currency, false);
+	}
+
+	/** {@code reversalData}: also fills the date and the operator, which a REVERSADA transfer must have. */
+	private UUID insertTransfer(UUID source, String status, String reason, String amount, String currency,
+			boolean reversalData) {
 		UUID id = UUID.randomUUID();
+		if (reversalData) {
+			jdbc.update(
+					"INSERT INTO transfers.tbq_transfers (id, customer_id, source_account_id, destination_last4, amount, currency, status, created_at, completed_at, reversed_at, reversed_by) VALUES (?, ?, ?, '4321', ?, ?, ?, SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME(), 'operador1')",
+					id.toString(), ANA.toString(), source.toString(), new BigDecimal(amount), currency, status);
+			return id;
+		}
 		jdbc.update(
 				"INSERT INTO transfers.tbq_transfers (id, customer_id, source_account_id, destination_last4, amount, currency, status, rejection_reason, created_at) VALUES (?, ?, ?, '4321', ?, ?, ?, ?, SYSUTCDATETIME())",
 				id.toString(), ANA.toString(), source.toString(), new BigDecimal(amount), currency, status, reason);

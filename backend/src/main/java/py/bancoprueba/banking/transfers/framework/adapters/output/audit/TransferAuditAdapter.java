@@ -1,5 +1,7 @@
 package py.bancoprueba.banking.transfers.framework.adapters.output.audit;
 
+import java.util.UUID;
+
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -21,7 +23,11 @@ class TransferAuditAdapter implements TransferAuditOutputPort {
 
 	private static final String ROLE = "CLIENTE";
 
+	private static final String OPERATOR_ROLE = "OPERADOR";
+
 	private static final String COMPLETED_RESULT = "COMPLETADA";
+
+	private static final String REVERSED_RESULT = "REVERSADA";
 
 	private final RecordAuditEventUseCase audit;
 
@@ -40,8 +46,27 @@ class TransferAuditAdapter implements TransferAuditOutputPort {
 				transfer.rejectionReason().name());
 	}
 
+	@Override
+	public void reversed(Transfer transfer) {
+		audit.record(AuditAction.TRANSFER_REVERSED, actor(), OPERATOR_ROLE, resource(transfer.id()), REVERSED_RESULT);
+	}
+
+	@Override
+	public void reversalRejected(UUID transferId, String resultCode) {
+		audit.recordIndependently(AuditAction.REVERSAL_REJECTED, actor(), OPERATOR_ROLE, resource(transferId), resultCode);
+	}
+
+	@Override
+	public void foreignAccess(UUID transferId) {
+		audit.recordIndependently(AuditAction.TRANSFER_ACCESS_DENIED, actor(), ROLE, resource(transferId), "NOT_FOUND");
+	}
+
 	private static String resource(Transfer transfer) {
-		return "transfer:" + transfer.id();
+		return resource(transfer.id());
+	}
+
+	private static String resource(UUID transferId) {
+		return "transfer:" + transferId;
 	}
 
 	private static String actor() {

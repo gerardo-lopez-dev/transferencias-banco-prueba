@@ -94,6 +94,11 @@ class CustomerAccountsInputPortsTest {
 		}
 
 		@Override
+		public List<Account> findAllById(java.util.Collection<UUID> accountIds) {
+			return all.stream().filter(account -> accountIds.contains(account.id())).toList();
+		}
+
+		@Override
 		public Optional<Account> findByNumber(AccountNumber number) {
 			throw new UnsupportedOperationException();
 		}

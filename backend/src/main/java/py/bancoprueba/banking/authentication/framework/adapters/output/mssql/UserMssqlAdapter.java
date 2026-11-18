@@ -1,6 +1,9 @@
 package py.bancoprueba.banking.authentication.framework.adapters.output.mssql;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.stereotype.Repository;
 
@@ -21,6 +24,11 @@ class UserMssqlAdapter implements UserOutputPort {
 	@Override
 	public Optional<User> findByUsername(String username) {
 		return repository.findByUsername(username).map(UserMssqlMapper::toDomain);
+	}
+
+	@Override
+	public List<User> findByCustomerIds(Collection<UUID> customerIds) {
+		return repository.findByCustomerIdIn(customerIds).stream().map(UserMssqlMapper::toDomain).toList();
 	}
 
 }

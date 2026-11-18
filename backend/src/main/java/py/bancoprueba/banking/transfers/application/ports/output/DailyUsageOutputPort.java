@@ -27,4 +27,13 @@ public interface DailyUsageOutputPort {
 	 */
 	void add(UUID customerId, Currency currency, LocalDate businessDay, Money amount);
 
+	/**
+	 * Takes the amount off the total of the day (a reversal gives the limit back to the day in which the transfer
+	 * was completed). The total can never go below zero: the database refuses it (CHECK), which would mean the
+	 * usage and the transfers disagree.
+	 *
+	 * @throws RuntimeException if {@link #lockForUpdate} was not called first, or the day has no row
+	 */
+	void subtract(UUID customerId, Currency currency, LocalDate businessDay, Money amount);
+
 }

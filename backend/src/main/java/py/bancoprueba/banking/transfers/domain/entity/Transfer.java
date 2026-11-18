@@ -1,5 +1,6 @@
 package py.bancoprueba.banking.transfers.domain.entity;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -7,23 +8,31 @@ import java.util.UUID;
 import py.bancoprueba.banking.accounts.domain.vo.Money;
 import py.bancoprueba.banking.transfers.domain.exception.InvalidTransferException;
 import py.bancoprueba.banking.transfers.domain.exception.InvalidTransferTransitionException;
+import py.bancoprueba.banking.transfers.domain.exception.ReversalWindowExpiredException;
+import py.bancoprueba.banking.transfers.domain.exception.TransferAlreadyReversedException;
+import py.bancoprueba.banking.transfers.domain.exception.TransferNotReversibleException;
 import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
 import py.bancoprueba.banking.transfers.domain.vo.TransferStatus;
 
 /**
  * A transfer request and its state machine (D3): it is born {@code PENDIENTE} and ends {@code COMPLETADA} or
- * {@code RECHAZADA} (with a reason). {@code REVERSADA} arrives with RFC-006. Immutable: each transition returns a
- * new transfer, and any other transition throws.
+ * {@code RECHAZADA} (with a reason). A {@code COMPLETADA} one can still be reversed once, by an operator, inside the
+ * window (D3, RFC-006): it becomes {@code REVERSADA} and keeps its {@code completedAt}. Immutable: each transition
+ * returns a new transfer, and any other transition throws.
  *
  * @param destinationAccountId {@code null} when the destination does not exist (the transfer is then rejected)
  * @param destinationLast4     last 4 digits of the number the customer typed, to show {@code ****1234}
  * @param description          what the customer wrote, or {@code null}
  * @param rejectionReason      present exactly when the status is {@code RECHAZADA}
  * @param completedAt          present exactly when the status is {@code COMPLETADA} or {@code REVERSADA}
+ * @param reversedAt           present exactly when the status is {@code REVERSADA}
+ * @param reversedBy           username of the operator; present exactly when the status is {@code REVERSADA}
+ * @param reversalReason       free text the operator wrote, or {@code null}; only for a {@code REVERSADA} transfer
  */
 public record Transfer(UUID id, UUID customerId, UUID sourceAccountId, UUID destinationAccountId,
 		String destinationLast4, Money amount, String description, TransferStatus status,
-		RejectionReason rejectionReason, Instant createdAt, Instant completedAt) {
+		RejectionReason rejectionReason, Instant createdAt, Instant completedAt, Instant reversedAt,
+		String reversedBy, String reversalReason) {
 
 	public Transfer {
 		Objects.requireNonNull(id, "id");
@@ -46,13 +55,25 @@ public record Transfer(UUID id, UUID customerId, UUID sourceAccountId, UUID dest
 		if (needsCompletion != (completedAt != null)) {
 			throw new InvalidTransferException("Only a COMPLETADA or REVERSADA transfer has a completion date");
 		}
+		boolean reversed = status == TransferStatus.REVERSADA;
+		if (reversed != (reversedAt != null) || reversed != (reversedBy != null)) {
+			throw new InvalidTransferException("Only a REVERSADA transfer has a reversal date and operator, and it always has them");
+		}
+		if (!reversed && reversalReason != null) {
+			throw new InvalidTransferException("Only a REVERSADA transfer has a reversal reason");
+		}
+		if (reversalReason != null && reversalReason.length() > MAX_REASON) {
+			throw new InvalidTransferException("The reversal reason has at most " + MAX_REASON + " characters");
+		}
 	}
+
+	public static final int MAX_REASON = 140;
 
 	/** A new transfer waiting to be processed. */
 	public static Transfer pending(UUID id, UUID customerId, UUID sourceAccountId, UUID destinationAccountId,
 			String destinationLast4, Money amount, String description, Instant createdAt) {
 		return new Transfer(id, customerId, sourceAccountId, destinationAccountId, destinationLast4, amount,
-				description, TransferStatus.PENDIENTE, null, createdAt, null);
+				description, TransferStatus.PENDIENTE, null, createdAt, null, null, null, null);
 	}
 
 	/** {@code PENDIENTE} to {@code COMPLETADA}. */
@@ -60,7 +81,7 @@ public record Transfer(UUID id, UUID customerId, UUID sourceAccountId, UUID dest
 		requirePending(TransferStatus.COMPLETADA);
 		Objects.requireNonNull(completedAt, "completedAt");
 		return new Transfer(id, customerId, sourceAccountId, destinationAccountId, destinationLast4, amount,
-				description, TransferStatus.COMPLETADA, null, createdAt, completedAt);
+				description, TransferStatus.COMPLETADA, null, createdAt, completedAt, null, null, null);
 	}
 
 	/** {@code PENDIENTE} to {@code RECHAZADA}, with the rule that stopped it. */
@@ -68,7 +89,46 @@ public record Transfer(UUID id, UUID customerId, UUID sourceAccountId, UUID dest
 		requirePending(TransferStatus.RECHAZADA);
 		Objects.requireNonNull(reason, "reason");
 		return new Transfer(id, customerId, sourceAccountId, destinationAccountId, destinationLast4, amount,
-				description, TransferStatus.RECHAZADA, reason, createdAt, null);
+				description, TransferStatus.RECHAZADA, reason, createdAt, null, null, null, null);
+	}
+
+	/**
+	 * {@code COMPLETADA} to {@code REVERSADA}, by an operator (D3). The window is inclusive: exactly {@code window}
+	 * after the completion it is still allowed. {@code completedAt} stays as it was.
+	 *
+	 * @param reason what the operator wrote; blank becomes {@code null}
+	 * @throws TransferAlreadyReversedException if it is already {@code REVERSADA}
+	 * @throws TransferNotReversibleException   if it is {@code PENDIENTE} or {@code RECHAZADA}
+	 * @throws ReversalWindowExpiredException   if more than {@code window} has passed since {@code completedAt}
+	 */
+	public Transfer reverse(Instant now, String operator, String reason, Duration window) {
+		Objects.requireNonNull(now, "now");
+		Objects.requireNonNull(window, "window");
+		if (operator == null || operator.isBlank()) {
+			throw new InvalidTransferException("A reversal needs the operator who asked for it");
+		}
+		switch (status) {
+			case REVERSADA -> throw new TransferAlreadyReversedException();
+			case PENDIENTE, RECHAZADA -> throw new TransferNotReversibleException(status);
+			case COMPLETADA -> {
+				// fall through to the window check
+			}
+		}
+		if (!isInsideWindow(now, window)) {
+			throw new ReversalWindowExpiredException();
+		}
+		String cleanReason = reason == null || reason.isBlank() ? null : reason.strip();
+		return new Transfer(id, customerId, sourceAccountId, destinationAccountId, destinationLast4, amount,
+				description, TransferStatus.REVERSADA, null, createdAt, completedAt, now, operator, cleanReason);
+	}
+
+	/** True for a {@code COMPLETADA} transfer that {@link #reverse} would accept right now. */
+	public boolean isReversibleAt(Instant now, Duration window) {
+		return status == TransferStatus.COMPLETADA && isInsideWindow(now, window);
+	}
+
+	private boolean isInsideWindow(Instant now, Duration window) {
+		return Duration.between(completedAt, now).compareTo(window) <= 0;
 	}
 
 	private void requirePending(TransferStatus target) {

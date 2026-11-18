@@ -1,6 +1,7 @@
 package py.bancoprueba.banking.accounts.framework.adapters.output.mssql;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,6 +43,11 @@ class AccountMssqlAdapter implements AccountOutputPort {
 		return repository.findById(accountId).map(AccountMapper::toDomain);
 	}
 
+
+	@Override
+	public List<Account> findAllById(Collection<UUID> accountIds) {
+		return repository.findAllById(accountIds).stream().map(AccountMapper::toDomain).toList();
+	}
 
 	@Override
 	public Optional<Account> findByNumber(AccountNumber number) {

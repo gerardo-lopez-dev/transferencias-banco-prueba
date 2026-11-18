@@ -25,18 +25,25 @@ public final class TransferMapper {
 				TransferStatus.valueOf(data.getStatus()),
 				data.getRejectionReason() == null ? null : RejectionReason.valueOf(data.getRejectionReason()),
 				data.getCreatedAt().toInstant(ZoneOffset.UTC),
-				data.getCompletedAt() == null ? null : data.getCompletedAt().toInstant(ZoneOffset.UTC));
+				data.getCompletedAt() == null ? null : data.getCompletedAt().toInstant(ZoneOffset.UTC),
+				data.getReversedAt() == null ? null : data.getReversedAt().toInstant(ZoneOffset.UTC),
+				data.getReversedBy(), data.getReversalReason());
 	}
 
 	public static TransferData toData(Transfer transfer) {
 		return new TransferData(transfer.id(), transfer.customerId(), transfer.sourceAccountId(),
 				transfer.destinationAccountId(), transfer.destinationLast4(), transfer.amount().amount(),
 				transfer.amount().currency().name(), transfer.description(), transfer.status().name(),
-				reason(transfer), utc(transfer.createdAt()), transfer.completedAt() == null ? null : utc(transfer.completedAt()));
+				reason(transfer), utc(transfer.createdAt()), utcOrNull(transfer.completedAt()),
+				utcOrNull(transfer.reversedAt()), transfer.reversedBy(), transfer.reversalReason());
 	}
 
 	public static String reason(Transfer transfer) {
 		return transfer.rejectionReason() == null ? null : transfer.rejectionReason().name();
+	}
+
+	public static LocalDateTime utcOrNull(Instant instant) {
+		return instant == null ? null : utc(instant);
 	}
 
 	/** DATETIME2(3) keeps milliseconds: the instant is cut to them, in UTC. */

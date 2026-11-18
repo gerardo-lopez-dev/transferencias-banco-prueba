@@ -1,6 +1,8 @@
 package py.bancoprueba.banking.support;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -85,6 +87,32 @@ public final class CommittedAccounts {
 
 	public int auditEvents(String resource) {
 		return jdbc.queryForObject("SELECT COUNT(*) FROM audit.tbq_audit_log WHERE resource = ?", Integer.class, resource);
+	}
+
+	/** A CLIENTE user for the customer, with a random username (the password hash is a placeholder: nobody logs in). */
+	public String user(UUID customer) {
+		String username = "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+		jdbc.update(
+				"INSERT INTO authentication.tbq_users (id, username, password_hash, role, customer_id, active) VALUES (?, ?, 'x', 'CLIENTE', ?, 1)",
+				UUID.randomUUID().toString(), username, customer.toString());
+		return username;
+	}
+
+	/** The ledger entries of a transfer, oldest first (ties: debit first), with the columns the reversal tests compare. */
+	public List<Map<String, Object>> entriesOfTransfer(UUID transferId) {
+		return jdbc.queryForList(
+				"SELECT id, account_id, type, amount, balance_after, description, counterparty_account_id, transfer_id, occurred_at FROM accounts.tbq_ledger_entries WHERE transfer_id = ? ORDER BY occurred_at, type DESC, id",
+				transferId.toString());
+	}
+
+	public Map<String, Object> transferRow(UUID transferId) {
+		return jdbc.queryForMap("SELECT * FROM transfers.tbq_transfers WHERE id = ?", transferId.toString());
+	}
+
+	/** The actions of the audit events of a resource (for example {@code transfer:<id>}), oldest first. */
+	public List<String> auditActions(String resource) {
+		return jdbc.queryForList("SELECT action FROM audit.tbq_audit_log WHERE resource = ? ORDER BY occurred_at, id",
+				String.class, resource);
 	}
 
 }

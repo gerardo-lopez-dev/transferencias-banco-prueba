@@ -50,6 +50,35 @@ public class PostTransferInputPort implements PostTransferUseCase {
 
 	@Override
 	public PostingResult post(UUID sourceId, UUID destinationId, Money amount, UUID transferId, String description) {
+		return move(sourceId, destinationId, amount, transferId, description, Wording.TRANSFER);
+	}
+
+	@Override
+	public PostingResult postReversal(UUID originalSourceId, UUID originalDestinationId, Money amount,
+			UUID transferId) {
+		// The money goes back: the original destination is debited and the original source is credited.
+		return move(originalDestinationId, originalSourceId, amount, transferId, null, Wording.REVERSAL);
+	}
+
+	/** The fixed text of the two entries of a posting: «... a ****dest» on the debit and «... de ****src» on the credit. */
+	private enum Wording {
+
+		TRANSFER("Transferencia a ", "Transferencia de "), REVERSAL("Reversa: Transferencia de ", "Reversa: Transferencia a ");
+
+		private final String debitText;
+
+		private final String creditText;
+
+		Wording(String debitText, String creditText) {
+			this.debitText = debitText;
+			this.creditText = creditText;
+		}
+
+	}
+
+	/** The one place where two accounts are locked, changed and written down, for a transfer and for its reversal. */
+	private PostingResult move(UUID sourceId, UUID destinationId, Money amount, UUID transferId, String description,
+			Wording wording) {
 		Objects.requireNonNull(sourceId, "sourceId");
 		Objects.requireNonNull(destinationId, "destinationId");
 		Objects.requireNonNull(amount, "amount");
@@ -75,10 +104,10 @@ public class PostTransferInputPort implements PostTransferUseCase {
 
 		Instant now = clock.instant();
 		LedgerEntry debit = new LedgerEntry(UUID.randomUUID(), source.id(), EntryType.DEBIT, amount,
-				debited.balance(), describe("Transferencia a " + destination.number().masked(), description),
+				debited.balance(), describe(wording.debitText + destination.number().masked(), description),
 				destination.number(), destination.id(), transferId, now);
 		LedgerEntry credit = new LedgerEntry(UUID.randomUUID(), destination.id(), EntryType.CREDIT, amount,
-				credited.balance(), describe("Transferencia de " + source.number().masked(), description),
+				credited.balance(), describe(wording.creditText + source.number().masked(), description),
 				source.number(), source.id(), transferId, now);
 		entries.append(debit);
 		entries.append(credit);

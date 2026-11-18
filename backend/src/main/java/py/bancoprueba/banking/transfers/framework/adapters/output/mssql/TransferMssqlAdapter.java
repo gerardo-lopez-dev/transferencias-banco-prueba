@@ -40,13 +40,23 @@ class TransferMssqlAdapter implements TransferOutputPort {
 		TransferData data = repository.findById(transfer.id())
 			.orElseThrow(() -> new IllegalStateException("The transfer to update does not exist"));
 		data.applyOutcome(transfer.status().name(), TransferMapper.reason(transfer),
-				transfer.completedAt() == null ? null : TransferMapper.utc(transfer.completedAt()));
+				TransferMapper.utcOrNull(transfer.completedAt()), TransferMapper.utcOrNull(transfer.reversedAt()),
+				transfer.reversedBy(), transfer.reversalReason());
 		repository.saveAndFlush(data);
 	}
 
 	@Override
 	public Optional<Transfer> findById(UUID id) {
 		return repository.findById(id).map(TransferMapper::toDomain);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<Transfer> lockById(UUID id) {
+		Optional<TransferData> locked = repository.findByIdForUpdate(id);
+		// A row already loaded in this transaction keeps its old state in memory: re-read it under the lock.
+		locked.ifPresent(entityManager::refresh);
+		return locked.map(TransferMapper::toDomain);
 	}
 
 }

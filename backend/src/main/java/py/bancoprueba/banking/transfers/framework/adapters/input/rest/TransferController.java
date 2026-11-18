@@ -1,23 +1,33 @@
 package py.bancoprueba.banking.transfers.framework.adapters.input.rest;
 
+import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 
+import py.bancoprueba.banking.accounts.domain.vo.PageRequest;
+
 import py.bancoprueba.banking.shared.framework.security.CurrentCustomer;
+import py.bancoprueba.banking.transfers.application.usecases.GetCustomerTransferUseCase;
+import py.bancoprueba.banking.transfers.application.usecases.ListCustomerTransfersUseCase;
 import py.bancoprueba.banking.transfers.application.usecases.TransferMoneyUseCase;
 import py.bancoprueba.banking.transfers.application.usecases.TransferResult;
 import py.bancoprueba.banking.transfers.domain.exception.IdempotencyKeyMissingException;
 import py.bancoprueba.banking.transfers.domain.vo.IdempotencyKey;
 import py.bancoprueba.banking.transfers.framework.adapters.input.rest.request.TransferRequest;
+import py.bancoprueba.banking.transfers.framework.adapters.input.rest.response.TransferPageResponse;
 import py.bancoprueba.banking.transfers.framework.adapters.input.rest.response.TransferResponse;
 
 /** Only translates HTTP to the use case and back: the rules live in the application hexagon. */
@@ -29,8 +39,26 @@ class TransferController {
 
 	private final TransferMoneyUseCase transferMoney;
 
-	TransferController(TransferMoneyUseCase transferMoney) {
+	private final ListCustomerTransfersUseCase listTransfers;
+
+	private final GetCustomerTransferUseCase getTransfer;
+
+	TransferController(TransferMoneyUseCase transferMoney, ListCustomerTransfersUseCase listTransfers,
+			GetCustomerTransferUseCase getTransfer) {
 		this.transferMoney = transferMoney;
+		this.listTransfers = listTransfers;
+		this.getTransfer = getTransfer;
+	}
+
+	@GetMapping
+	TransferPageResponse list(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "" + PageRequest.DEFAULT_SIZE) int size) {
+		return TransferPageResponse.from(listTransfers.list(CurrentCustomer.id(jwt), new PageRequest(page, size)));
+	}
+
+	@GetMapping("/{id}")
+	TransferResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+		return TransferResponse.from(getTransfer.get(CurrentCustomer.id(jwt), id));
 	}
 
 	@PostMapping

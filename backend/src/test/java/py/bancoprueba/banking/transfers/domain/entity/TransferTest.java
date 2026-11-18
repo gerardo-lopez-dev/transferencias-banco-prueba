@@ -93,8 +93,9 @@ class TransferTest {
 			.isInstanceOf(InvalidTransferException.class);
 		assertThatThrownBy(() -> withStatus(base, TransferStatus.RECHAZADA, RejectionReason.SAME_ACCOUNT, DONE))
 			.isInstanceOf(InvalidTransferException.class);
-		// A reversed transfer keeps the date it was completed (RFC-006).
-		assertThat(withStatus(base, TransferStatus.REVERSADA, null, DONE).status()).isEqualTo(TransferStatus.REVERSADA);
+		// A reversed transfer keeps the date it was completed (RFC-006): see TransferReverseTest.
+		assertThatThrownBy(() -> withStatus(base, TransferStatus.REVERSADA, null, null))
+			.isInstanceOf(InvalidTransferException.class);
 	}
 
 	@Test
@@ -123,7 +124,7 @@ class TransferTest {
 
 	private static Transfer withStatus(Transfer base, TransferStatus status, RejectionReason reason, Instant completedAt) {
 		return new Transfer(base.id(), base.customerId(), base.sourceAccountId(), base.destinationAccountId(),
-				base.destinationLast4(), base.amount(), base.description(), status, reason, base.createdAt(), completedAt);
+				base.destinationLast4(), base.amount(), base.description(), status, reason, base.createdAt(), completedAt, null, null, null);
 	}
 
 }

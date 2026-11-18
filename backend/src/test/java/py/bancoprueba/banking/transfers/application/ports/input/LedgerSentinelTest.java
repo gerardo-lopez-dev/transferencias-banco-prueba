@@ -485,6 +485,11 @@ class LedgerSentinelTest {
 			return Optional.ofNullable(store.get(id));
 		}
 
+		@Override
+		public Optional<Transfer> lockById(UUID id) {
+			return findById(id);
+		}
+
 		Transfer stored(UUID id) {
 			return store.get(id);
 		}
@@ -555,6 +560,12 @@ class LedgerSentinelTest {
 		public void add(UUID customerId, Currency currency, LocalDate businessDay, Money amount) {
 			calls.add("add");
 			total = total.currency() == currency ? total.plus(amount) : amount;
+		}
+
+		@Override
+		public void subtract(UUID customerId, Currency currency, LocalDate businessDay, Money amount) {
+			calls.add("subtract");
+			total = total.minus(amount);
 		}
 
 		void preload(Money money) {

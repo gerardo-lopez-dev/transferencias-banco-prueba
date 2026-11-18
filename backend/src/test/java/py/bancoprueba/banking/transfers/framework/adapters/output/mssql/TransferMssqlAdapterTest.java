@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -14,7 +15,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.persistence.EntityManager;
 import py.bancoprueba.banking.TestcontainersConfiguration;
@@ -44,6 +49,9 @@ class TransferMssqlAdapterTest {
 
 	@Autowired
 	private EntityManager entityManager;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	private Transfer pending(UUID source, String description) {
 		return Transfer.pending(UUID.randomUUID(), ANA, source, null, "4321",
@@ -124,6 +132,44 @@ class TransferMssqlAdapterTest {
 		assertThatThrownBy(() -> transfers.update(pending(source, null).complete(CREATED)))
 			.isInstanceOf(InvalidDataAccessApiUsageException.class)
 			.hasRootCauseInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void aReversalIsStoredWithItsDateOperatorAndReason() {
+		UUID source = new LedgerFixtures(jdbc).account(ANA, "PYG");
+		Transfer completed = pending(source, null).complete(Instant.parse("2026-11-18T10:15:31.456Z"));
+		transfers.insert(completed);
+		Instant reversedAt = Instant.parse("2026-11-18T12:00:00.789Z");
+
+		transfers.update(completed.reverse(reversedAt, "operador1", "Error ñandú", Duration.ofHours(24)));
+		entityManager.clear();
+
+		Transfer stored = transfers.findById(completed.id()).orElseThrow();
+		assertThat(stored.status()).isEqualTo(TransferStatus.REVERSADA);
+		assertThat(stored.reversedAt()).isEqualTo(reversedAt);
+		assertThat(stored.reversedBy()).isEqualTo("operador1");
+		assertThat(stored.reversalReason()).isEqualTo("Error ñandú");
+		assertThat(stored.completedAt()).isEqualTo(completed.completedAt());
+	}
+
+	@Test
+	void lockByIdReadsTheTransferUnderTheLockAndFindsNothingForAnUnknownId() {
+		UUID source = new LedgerFixtures(jdbc).account(ANA, "PYG");
+		Transfer transfer = pending(source, null).complete(CREATED);
+		transfers.insert(transfer);
+		entityManager.clear();
+
+		assertThat(transfers.lockById(transfer.id())).contains(transfer);
+		assertThat(transfers.lockById(UUID.randomUUID())).isEmpty();
+	}
+
+	@Test
+	void lockByIdNeedsATransaction() {
+		TransactionTemplate outside = new TransactionTemplate(transactionManager);
+		outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+
+		assertThatThrownBy(() -> outside.executeWithoutResult(status -> transfers.lockById(UUID.randomUUID())))
+			.isInstanceOf(IllegalTransactionStateException.class);
 	}
 
 }
