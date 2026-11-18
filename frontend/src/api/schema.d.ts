@@ -140,6 +140,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the notices of the authenticated customer
+         * @description The notices born from the transfer events (money received or sent, transfer reversed), from the newest to the oldest. A notice appears a few seconds after the transfer (the outbox relay publishes it asynchronously).
+         */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/transfers": {
         parameters: {
             query?: never;
@@ -220,6 +240,17 @@ export interface components {
             balance: string;
             /** @enum {string} */
             status: "ACTIVE" | "INACTIVE";
+        };
+        Notification: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Text for the customer, with masked account numbers only.
+             * @example Recibiste PYG 1.500.000 de ****1234.
+             */
+            message: string;
+            /** Format: date-time */
+            createdAt: string;
         };
         LedgerEntryPage: {
             items: components["schemas"]["LedgerEntry"][];
@@ -468,6 +499,8 @@ export interface components {
         Page: number;
         /** @description Page size. */
         Size: number;
+        /** @description How many notices to return, the newest first. */
+        NotificationsSize: number;
     };
     requestBodies: never;
     headers: {
@@ -783,6 +816,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClaimClassification"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                /** @description How many notices to return, the newest first. */
+                size?: components["parameters"]["NotificationsSize"];
+            };
+            header?: {
+                /** @description Request correlation id. Ignored and regenerated if it does not match the pattern. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest notices of the customer */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"][];
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Transfer, type TransferPage, type TransferRequest } from '../../api/client'
 import { ACCOUNTS_KEY } from '../accounts/api'
+import { NOTIFICATIONS_KEY } from '../notifications/api'
 
 export type { Transfer, TransferPage, TransferRequest }
 
@@ -65,6 +66,7 @@ export function useTransfer() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
         queryClient.invalidateQueries({ queryKey: TRANSFERS_KEY }),
+        queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
       ]),
   })
 }
