@@ -10,7 +10,7 @@ SPA en **React 19 + TypeScript + Vite + shadcn/ui + Tailwind CSS 4** (ADR-028). 
 | Ruta | Quién | Qué |
 |---|---|---|
 | `/login` | Todos | Inicio de sesión, con validación y mensajes claros |
-| `/cuentas` | CLIENTE | «Mis cuentas» (provisoria: el contenido llega con HU-03.1) |
+| `/cuentas` | CLIENTE | «Mis cuentas»: una tarjeta por cuenta (número enmascarado, moneda, saldo con `formatMoney`, «Inactiva» si corresponde) con estados de carga, vacío y error |
 | `/operaciones` | OPERADOR | «Operaciones» (provisoria: el contenido llega con la reversa) |
 | `/` | Con sesión | Redirige a la pantalla del rol |
 
@@ -23,7 +23,7 @@ src/
 ├── api/                  ÚNICO cliente HTTP (client.ts) + tipos generados de los contratos
 ├── features/             una carpeta por funcionalidad, como los módulos del backend
 │   ├── authentication/   LoginPage, RequireRole, useSession / useLogin / useLogout
-│   ├── accounts/         Mis cuentas
+│   ├── accounts/         Mis cuentas: useAccounts, AccountCard, AccountsPage
 │   └── operations/       Operaciones
 ├── components/ui/        componentes de shadcn/ui (los genera su CLI y quedan en el repo: código propio)
 ├── lib/                  utils.ts: `cn()` para combinar clases de Tailwind

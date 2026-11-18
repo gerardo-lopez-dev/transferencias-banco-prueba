@@ -34,7 +34,7 @@ El backend usa **arquitectura hexagonal** (puertos y adaptadores, Alistair Cockb
 - qué significa cada carpeta;
 - qué reglas se verifican en cada build.
 
-## Levantar en local
+## Levantar en local (desarrollo, 3 terminales)
 
 ### Variables de entorno (un `.env` por componente)
 Cada componente es autocontenido: tiene su propio `.env.example` (versionado, sin valores reales) y su propio `.env` (nunca se commitea: lo ignora el `.gitignore` de cada componente). En producción no hay `.env`: la plataforma inyecta las variables.
@@ -66,6 +66,19 @@ Crea `backend/.env`, `bff/.env` y `frontend/.env` a partir de cada `.env.example
 - API: `http://localhost:8080`. Swagger UI en `http://localhost:8080/swagger-ui/index.html` (solo en `local`).
 - BFF: `cd bff && npm ci && npm run dev` → `http://localhost:3000`
 - Frontend: `cd frontend && npm ci && npm run dev`. Reenvía `/api` y `/bff` al BFF.
+
+## Levantar todo con Docker (un comando)
+Levanta SQL Server, el backend y el BFF (que también sirve la SPA) en contenedores, sin instalar Java ni Node.
+
+1. **Prerrequisitos:** Docker con Compose y los tres `.env` creados (ver «Variables de entorno»; `./scripts/init-env.sh` los genera).
+2. Desde `app/`:
+   ```bash
+   docker compose --env-file backend/.env up --build
+   ```
+3. Abrir `http://localhost:3000` e ingresar con un usuario de «Datos de prueba».
+4. Para detener: `docker compose --env-file backend/.env down` (los datos quedan en el volumen). Para borrarlos también: `docker compose --env-file backend/.env down -v`.
+
+> Dentro del compose el backend corre con el perfil `local` **solo para que se carguen los datos de prueba**. Un despliegue real usaría `prod` (logs en JSON, sin datos semilla y sin valores por defecto).
 
 ## Iniciar sesión (probar de punta a punta)
 
@@ -125,6 +138,16 @@ Al arrancar el backend con el perfil `local`, Flyway carga automáticamente esto
 | `cliente1` | `Cliente1!2026` | CLIENTE | Mis cuentas |
 | `cliente2` | `Cliente2!2026` | CLIENTE | Mis cuentas |
 | `operador1` | `Operador1!2026` | OPERADOR | Operaciones |
+
+Cuentas de prueba (el número completo nunca se muestra: la API lo envía enmascarado):
+
+| Titular | Número | Moneda | Saldo | Estado |
+|---|---|---|---|---|
+| `cliente1` | `****1234` | PYG | 15.000.000 | Activa |
+| `cliente1` | `****5678` | USD | 2.500,00 | Activa |
+| `cliente2` | `****4321` | PYG | 8.000.000 | Activa |
+| `cliente2` | `****8765` | USD | 1.000,00 | Activa |
+| `cliente2` | `****9999` | PYG | 0 | Inactiva |
 
 > **Solo por ser una prueba técnica** la base se crea ya con usuarios y contraseñas conocidas, para que se pueda probar apenas se levanta. En un sistema real **no se cargarían datos en el primer arranque**: los usuarios se dan de alta por un proceso controlado, cada uno define su contraseña y nada de esto se publica en un README. Por eso los datos semilla están separados de las migraciones y **se desactivan en `prod`** (`banking.flyway.seed-enabled: false` en `application-prod.yml`, ADR-017).
 

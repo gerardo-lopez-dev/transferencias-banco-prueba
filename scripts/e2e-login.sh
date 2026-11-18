@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end login check against the real stack: SQL Server + backend + BFF.
+# End-to-end login and accounts check against the real stack: SQL Server + backend + BFF.
 # Usage: ./scripts/e2e-login.sh            run and keep the database container running afterwards
 #        ./scripts/e2e-login.sh --clean    also remove the database volume on exit (compose down -v)
 # Exits non-zero if any step fails.
@@ -141,6 +141,24 @@ code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_o" "$bff/api/v1/accoun
 check "4. operador1 GET /api/v1/accounts returns 403" 403 "$code"
 contains "4. problem code FORBIDDEN" FORBIDDEN "$(cat "$tmp/body")"
 
+# 4b. Accounts: cliente1 sees only their own accounts, masked; a foreign account is a 404 and is audited
+echo "== Accounts"
+foreign_id="cccccccc-0000-0000-0000-000000000003" # a cliente2 account (accounts seed)
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/accounts")"
+body="$(cat "$tmp/body")"
+check "A1. cliente1 GET /api/v1/accounts returns 200" 200 "$code"
+check "A1. exactly 2 accounts" 2 "$(grep -o '"maskedNumber"' <<<"$body" | wc -l | tr -d '[:space:]')"
+contains "A1. masked number ****1234" '"maskedNumber":"****1234"' "$body"
+contains "A1. masked number ****5678" '"maskedNumber":"****5678"' "$body"
+contains "A1. PYG balance is text 15000000" '"balance":"15000000"' "$body"
+contains "A1. USD balance is text 2500.00" '"balance":"2500.00"' "$body"
+for full in 1000001234 1000005678; do
+	if grep -qF -- "$full" <<<"$body"; then fail "A1. body must not expose the full account number $full"; else pass "A1. body has no full account number $full"; fi
+done
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/accounts/$foreign_id")"
+check "A2. cliente1 GET a cliente2 account returns 404" 404 "$code"
+contains "A2. problem code ACCOUNT_NOT_FOUND" ACCOUNT_NOT_FOUND "$(cat "$tmp/body")"
+
 # 5. Logout
 code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$jar_c" -c "$jar_c" "$bff/bff/session")"
 check "5. DELETE /bff/session returns 204" 204 "$code"
@@ -160,6 +178,8 @@ for pair in "LOGIN_SUCCEEDED cliente1" "LOGIN_FAILED cliente1" "ACCESS_DENIED op
 	n="$(audit_count "$action" "$actor")"
 	if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "6. audit has $action for $actor ($n)"; else fail "6. audit missing $action for $actor (got '$n')"; fi
 done
+n="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE action='ACCOUNT_ACCESS_DENIED' AND actor='cliente1' AND resource='account:$foreign_id'" | tr -d '[:space:]')"
+if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "A3. audit has ACCOUNT_ACCESS_DENIED for cliente1 on account:$foreign_id ($n)"; else fail "A3. audit missing ACCOUNT_ACCESS_DENIED for cliente1 (got '$n')"; fi
 leaks="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE CONCAT(actor,'|',role,'|',action,'|',resource,'|',result,'|',ip,'|',correlation_id,'|',detail) LIKE '%Cliente1!2026%'" | tr -d '[:space:]')"
 check "6. no audit row contains the password" 0 "$leaks"
 
