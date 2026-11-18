@@ -72,7 +72,7 @@ class ArchitectureTest {
 			.ignoreDependency(
 					resideInAnyPackage("py.bancoprueba.banking.authentication..", "py.bancoprueba.banking.accounts..",
 							"py.bancoprueba.banking.audit..", "py.bancoprueba.banking.transfers..",
-							"py.bancoprueba.banking.claims.."),
+							"py.bancoprueba.banking.claims..", "py.bancoprueba.banking.notifications.."),
 					resideInAPackage("py.bancoprueba.banking.shared.."))
 			.allowEmptyShould(true)
 			.because("a module must not use the framework hexagon of another module (shared code is the exception)");
@@ -142,6 +142,44 @@ class ArchitectureTest {
 			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.claims..")
 			.allowEmptyShould(true)
 			.because("dependencies go only to earlier modules: authentication -> accounts -> audit -> transfers -> claims (CONSTITUTION §III.5)");
+
+	@ArchTest
+	static final ArchRule transfers_does_not_know_notifications = noClasses()
+			.that().resideInAPackage("py.bancoprueba.banking.transfers..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.notifications..")
+			.allowEmptyShould(true)
+			.because("transfers publishes events; who consumes them is not its business. They share only the contract in shared.events (RFC-008)");
+
+	@ArchTest
+	static final ArchRule notifications_only_uses_account_use_cases_and_the_event_contract = noClasses()
+			.that().resideInAPackage("py.bancoprueba.banking.notifications..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.transfers..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.claims..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.audit..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.authentication..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.accounts.application.ports..")
+			.orShould().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.accounts.framework..")
+			.allowEmptyShould(true)
+			.because("notifications does not know transfers: it reacts to the contract in shared.events, and it reaches "
+					+ "accounts only through its application.usecases interface (RFC-008)");
+
+	@ArchTest
+	static final ArchRule earlier_modules_do_not_know_notifications = noClasses()
+			.that().resideInAnyPackage("py.bancoprueba.banking.authentication..", "py.bancoprueba.banking.accounts..",
+					"py.bancoprueba.banking.audit..", "py.bancoprueba.banking.transfers..",
+					"py.bancoprueba.banking.claims..")
+			.should().dependOnClassesThat().resideInAPackage("py.bancoprueba.banking.notifications..")
+			.allowEmptyShould(true)
+			.because("dependencies go only to earlier modules: authentication -> accounts -> audit -> transfers -> claims -> notifications (CONSTITUTION §III.5)");
+
+	@ArchTest
+	static final ArchRule event_contracts_are_plain_java = noClasses()
+			.that().resideInAPackage("py.bancoprueba.banking.shared.events..")
+			.should().dependOnClassesThat().resideInAnyPackage("org.springframework..", "jakarta..", "..framework..",
+					"py.bancoprueba.banking.transfers..", "py.bancoprueba.banking.notifications..",
+					"py.bancoprueba.banking.accounts..")
+			.allowEmptyShould(true)
+			.because("the event contract is what producer and consumer share: plain Java, no module, no framework");
 
 	@ArchTest
 	static final ArchRule only_the_masker_builds_masked_claim_text = noClasses()
