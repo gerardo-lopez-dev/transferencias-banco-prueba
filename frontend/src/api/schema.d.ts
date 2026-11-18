@@ -83,13 +83,77 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the transfers of the authenticated customer
+         * @description Ordered from the most recent to the oldest (`createdAt` desc, then `id` desc).
+         */
+        get: operations["listTransfers"];
         put?: never;
         /**
          * Transfer money from an account of the authenticated customer to any account
          * @description Idempotent: the `Idempotency-Key` header is required and unique per customer. Repeating the same request (same key and same body) returns the original result (the same 201, or the same 422 with the same `transferId`) and never moves money twice. The same key with a different body is a 422 `IDEMPOTENCY_KEY_REUSED`. `destinationAccountNumber` is the full number typed by the customer; responses always show it masked. Business rejections (422) are recorded as a `RECHAZADA` transfer, whose id comes in `transferId`. Rejection codes: `INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`, `DESTINATION_NOT_FOUND`, `DESTINATION_INACTIVE`, `SAME_ACCOUNT`, `CURRENCY_MISMATCH`, `SOURCE_INACTIVE`. Other 422: `IDEMPOTENCY_KEY_REUSED`. Missing header: 400 `IDEMPOTENCY_KEY_MISSING`.
          */
         post: operations["createTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one transfer of the authenticated customer
+         * @description A missing transfer and another customer's transfer give the same 404 `TRANSFER_NOT_FOUND` (the foreign attempt is audited as `TRANSFER_ACCESS_DENIED`).
+         */
+        get: operations["getTransfer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the transfers of the last 24 hours of all customers (operator)
+         * @description COMPLETADA and REVERSADA transfers completed within the reversal window, plus RECHAZADA transfers created within it. Ordered from the most recent to the oldest. `reversible` is true only for a COMPLETADA transfer still inside the window. Only the username of the customer is shown.
+         */
+        get: operations["listRecentTransfers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/transfers/{id}/reversal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reverse a completed transfer (operator)
+         * @description Returns the money with two counter-entries (debit on the destination, credit on the source) and leaves the transfer REVERSADA. Idempotent by state: a second request finds REVERSADA and gets 409 `TRANSFER_ALREADY_REVERSED` without moving money. The optional `reason` is stored with the transfer, never in the audit log. 422 codes: `REVERSAL_WINDOW_EXPIRED`, `TRANSFER_NOT_REVERSIBLE`, `REVERSAL_INSUFFICIENT_FUNDS`.
+         */
+        post: operations["reverseTransfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -178,15 +242,87 @@ export interface components {
             currency: "PYG" | "USD";
             description: string | null;
             /**
+             * @description Why the transfer was rejected; null unless the status is RECHAZADA.
+             * @enum {string|null}
+             */
+            rejectionReason: "INSUFFICIENT_FUNDS" | "DAILY_LIMIT_EXCEEDED" | "DESTINATION_NOT_FOUND" | "DESTINATION_INACTIVE" | "SAME_ACCOUNT" | "CURRENCY_MISMATCH" | "SOURCE_INACTIVE" | null;
+            /**
              * Format: date-time
              * @description UTC instant.
              */
             createdAt: string;
             /**
              * Format: date-time
-             * @description UTC instant, null until the transfer is completed.
+             * @description UTC instant, null until the transfer is completed (kept after a reversal).
              */
             completedAt: string | null;
+            /**
+             * Format: date-time
+             * @description UTC instant of the reversal; null unless the status is REVERSADA.
+             */
+            reversedAt: string | null;
+            /** @description Username of the operator who reversed it; null unless the status is REVERSADA. */
+            reversedBy: string | null;
+        };
+        TransferPage: {
+            items: components["schemas"]["Transfer"][];
+            page: number;
+            size: number;
+            /** Format: int64 */
+            totalItems: number;
+            totalPages: number;
+        };
+        /** @description A transfer as the operator sees it - everything in Transfer, plus the customer's username and whether it can be reversed now. */
+        OperatorTransfer: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "PENDIENTE" | "COMPLETADA" | "RECHAZADA" | "REVERSADA";
+            sourceMaskedNumber: string;
+            destinationMaskedNumber: string;
+            /** @description Greater than zero, with the scale of the currency. Text, never a JSON number. */
+            amount: string;
+            /** @enum {string} */
+            currency: "PYG" | "USD";
+            description: string | null;
+            /**
+             * @description Why the transfer was rejected; null unless the status is RECHAZADA.
+             * @enum {string|null}
+             */
+            rejectionReason: "INSUFFICIENT_FUNDS" | "DAILY_LIMIT_EXCEEDED" | "DESTINATION_NOT_FOUND" | "DESTINATION_INACTIVE" | "SAME_ACCOUNT" | "CURRENCY_MISMATCH" | "SOURCE_INACTIVE" | null;
+            /**
+             * Format: date-time
+             * @description UTC instant.
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description UTC instant, null until the transfer is completed (kept after a reversal).
+             */
+            completedAt: string | null;
+            /**
+             * Format: date-time
+             * @description UTC instant of the reversal; null unless the status is REVERSADA.
+             */
+            reversedAt: string | null;
+            /** @description Username of the operator who reversed it; null unless the status is REVERSADA. */
+            reversedBy: string | null;
+            /** @description Username of the customer who made the transfer; null if the customer has no user. */
+            customerUsername: string | null;
+            /** @description True only for a COMPLETADA transfer still inside the 24-hour reversal window. */
+            reversible: boolean;
+        };
+        OperatorTransferPage: {
+            items: components["schemas"]["OperatorTransfer"][];
+            page: number;
+            size: number;
+            /** Format: int64 */
+            totalItems: number;
+            totalPages: number;
+        };
+        ReversalRequest: {
+            /** @description Optional note of the operator. Stored with the transfer; never written to the audit log. */
+            reason?: string;
         };
         /** @description Problem Details (RFC 9457) with stable business code and correlation id. */
         Problem: {
@@ -212,6 +348,11 @@ export interface components {
              * @example SOURCE_INACTIVE
              * @example IDEMPOTENCY_KEY_REUSED
              * @example IDEMPOTENCY_KEY_MISSING
+             * @example TRANSFER_NOT_FOUND
+             * @example TRANSFER_ALREADY_REVERSED
+             * @example REVERSAL_WINDOW_EXPIRED
+             * @example TRANSFER_NOT_REVERSIBLE
+             * @example REVERSAL_INSUFFICIENT_FUNDS
              */
             code: string;
             correlationId: string;
@@ -268,6 +409,16 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The transfer does not exist or belongs to another customer. Both cases return the same body with code TRANSFER_NOT_FOUND. */
+        TransferNotFound: {
+            headers: {
+                "X-Correlation-Id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Unexpected error */
         InternalError: {
             headers: {
@@ -282,6 +433,10 @@ export interface components {
     parameters: {
         /** @description Request correlation id. Ignored and regenerated if it does not match the pattern. */
         CorrelationId: string;
+        /** @description Page number, starting at 0. */
+        Page: number;
+        /** @description Page size. */
+        Size: number;
     };
     requestBodies: never;
     headers: {
@@ -441,6 +596,39 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    listTransfers: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: {
+                /** @description Request correlation id. Ignored and regenerated if it does not match the pattern. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of transfers */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     createTransfer: {
         parameters: {
             query?: never;
@@ -501,6 +689,125 @@ export interface operations {
                      *       "transferId": "0b8f6a7e-2c3d-4e5f-8a9b-1c2d3e4f5a6b"
                      *     }
                      */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getTransfer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Request correlation id. Ignored and regenerated if it does not match the pattern. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The transfer */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transfer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TransferNotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listRecentTransfers: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: {
+                /** @description Request correlation id. Ignored and regenerated if it does not match the pattern. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of recent transfers */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorTransferPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reverseTransfer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Request correlation id. Ignored and regenerated if it does not match the pattern. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReversalRequest"];
+            };
+        };
+        responses: {
+            /** @description The transfer, now REVERSADA */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transfer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TransferNotFound"];
+            /** @description The transfer was already reversed (code `TRANSFER_ALREADY_REVERSED`) */
+            409: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The reversal is not allowed: `REVERSAL_WINDOW_EXPIRED` (more than 24 hours since completion), `TRANSFER_NOT_REVERSIBLE` (not COMPLETADA) or `REVERSAL_INSUFFICIENT_FUNDS` (the destination cannot return the money). Nothing changes. */
+            422: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
