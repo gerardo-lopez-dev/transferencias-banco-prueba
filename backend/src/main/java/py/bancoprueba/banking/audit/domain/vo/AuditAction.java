@@ -16,6 +16,15 @@ public enum AuditAction {
 	TRANSFER_COMPLETED,
 
 	/** A transfer was rejected by a business rule (the result says which). */
-	TRANSFER_REJECTED
+	TRANSFER_REJECTED,
+
+	/** An operator reversed a transfer. */
+	TRANSFER_REVERSED,
+
+	/** A reversal was refused (the result says why: window, state, funds). */
+	REVERSAL_REJECTED,
+
+	/** A customer asked for a transfer that is not theirs. */
+	TRANSFER_ACCESS_DENIED
 
 }

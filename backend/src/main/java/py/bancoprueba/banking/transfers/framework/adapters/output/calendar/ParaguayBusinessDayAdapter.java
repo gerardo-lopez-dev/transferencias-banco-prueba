@@ -1,6 +1,7 @@
 package py.bancoprueba.banking.transfers.framework.adapters.output.calendar;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
@@ -23,6 +24,11 @@ class ParaguayBusinessDayAdapter implements BusinessDayOutputPort {
 	@Override
 	public LocalDate today() {
 		return LocalDate.now(clock.withZone(ZONE));
+	}
+
+	@Override
+	public LocalDate dayOf(Instant instant) {
+		return instant.atZone(ZONE).toLocalDate();
 	}
 
 }

@@ -169,4 +169,61 @@ class DailyUsageMssqlAdapterTest {
 		}
 	}
 
+	// ---- subtract (RFC-006: a reversal gives the limit back)
+
+	@Test
+	@Transactional
+	void subtractTakesTheAmountOffTheDay() {
+		UUID customer = UUID.randomUUID();
+		usage.lockForUpdate(customer, Currency.PYG, DAY);
+		usage.add(customer, Currency.PYG, DAY, pyg("1500000"));
+
+		usage.subtract(customer, Currency.PYG, DAY, pyg("1500000"));
+
+		assertThat(usage.lockForUpdate(customer, Currency.PYG, DAY)).isEqualTo(pyg("0"));
+	}
+
+	@Test
+	@Transactional
+	void subtractOnlyTouchesTheGivenDay() {
+		UUID customer = UUID.randomUUID();
+		usage.lockForUpdate(customer, Currency.PYG, DAY);
+		usage.lockForUpdate(customer, Currency.PYG, DAY.plusDays(1));
+		usage.add(customer, Currency.PYG, DAY, pyg("1000"));
+		usage.add(customer, Currency.PYG, DAY.plusDays(1), pyg("700"));
+
+		usage.subtract(customer, Currency.PYG, DAY, pyg("1000"));
+
+		assertThat(usage.lockForUpdate(customer, Currency.PYG, DAY)).isEqualTo(pyg("0"));
+		assertThat(usage.lockForUpdate(customer, Currency.PYG, DAY.plusDays(1))).isEqualTo(pyg("700"));
+	}
+
+	@Test
+	@Transactional
+	void theTotalCanNeverGoBelowZero() {
+		UUID customer = UUID.randomUUID();
+		usage.lockForUpdate(customer, Currency.PYG, DAY);
+		usage.add(customer, Currency.PYG, DAY, pyg("100"));
+
+		assertThatThrownBy(() -> usage.subtract(customer, Currency.PYG, DAY, pyg("101")))
+			.hasMessageContaining("ck_tbq_daily_usage_total");
+	}
+
+	@Test
+	@Transactional
+	void subtractingFromADayWithoutRowIsAnInconsistency() {
+		assertThatThrownBy(() -> usage.subtract(UUID.randomUUID(), Currency.PYG, DAY, pyg("1")))
+			.hasRootCauseInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	@Transactional
+	void subtractRefusesAnotherCurrency() {
+		UUID customer = UUID.randomUUID();
+		usage.lockForUpdate(customer, Currency.PYG, DAY);
+
+		assertThatThrownBy(() -> usage.subtract(customer, Currency.PYG, DAY, new Money(new BigDecimal("1.00"), Currency.USD)))
+			.isInstanceOf(CurrencyMismatchException.class);
+	}
+
 }
