@@ -33,7 +33,22 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Invalid credentials (code `INVALID_CREDENTIALS`, same body for unknown user, wrong password and inactive user)
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: urn:bancoprueba:problem:invalid-credentials
+                title: Credenciales inválidas
+                status: 401
+                detail: Usuario o contraseña inválidos.
+                instance: /api/v1/auth/login
+                code: INVALID_CREDENTIALS
+                correlationId: 6f1c2b7e-0d1a-4c55-9d5b-3b0f4a2f9a10
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/accounts:
@@ -181,7 +196,7 @@ components:
           maxLength: 128
     LoginResponse:
       type: object
-      required: [accessToken, tokenType, expiresIn]
+      required: [accessToken, tokenType, expiresIn, username, role]
       properties:
         accessToken:
           type: string
@@ -191,6 +206,11 @@ components:
         expiresIn:
           type: integer
           description: Token lifetime in seconds.
+        username:
+          type: string
+        role:
+          type: string
+          enum: [CLIENTE, OPERADOR]
     Account:
       type: object
       required: [id, maskedNumber, currency, balance, status]
