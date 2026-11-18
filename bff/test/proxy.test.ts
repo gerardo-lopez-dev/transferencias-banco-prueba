@@ -12,6 +12,7 @@ async function startUpstream(): Promise<{ server: FastifyInstance; url: string }
   const server = Fastify();
   // Echoes the headers it received so tests can assert on them.
   server.get('/api/v1/echo', async (request) => ({ headers: request.headers }));
+  server.get('/api/v1/rejected', async (_request, reply) => reply.code(401).send({ code: 'UNAUTHENTICATED' }));
   server.get('/api/v1/plain', async () => ({ ok: true }));
   await server.listen({ port: 0, host: '127.0.0.1' });
   const address = server.server.address();
@@ -99,6 +100,20 @@ describe('API proxy', () => {
   it('ignores a client-supplied authorization header', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/echo', headers: { authorization: 'Bearer forged' } });
     expect(res.json<Echo>().headers['authorization']).toBeUndefined();
+  });
+  it('clears the session when the API answers 401 and passes the 401 through', async () => {
+    const cookie = await login(Date.now() + 60_000);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/rejected', headers: { cookie } });
+    expect(res.statusCode).toBe(401);
+    const setCookie = String(res.headers['set-cookie']);
+    expect(setCookie).toContain('banking_session=;');
+    expect(setCookie).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/i);
+  });
+
+  it('does not touch cookies when a 401 arrives for a request without session', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/rejected' });
+    expect(res.statusCode).toBe(401);
+    expect(res.headers['set-cookie']).toBeUndefined();
   });
 });
 

@@ -13,6 +13,14 @@ export default fp<{ config: Config }>(async (app, { config }) => {
     prefix: '/api',
     rewritePrefix: '/api',
     replyOptions: {
+      // The API rejected the token (expired or revoked): drop the session so the cookie expires,
+      // and pass the 401 through to the browser.
+      onResponse: (request, reply, res) => {
+        if (res.statusCode === 401 && request.session.get('accessToken') !== undefined) {
+          request.session.delete();
+        }
+        reply.send(res.stream);
+      },
       rewriteRequestHeaders: (request, headers) => {
         const { cookie: _cookie, authorization: _authorization, ...rest } = headers;
         const out: Record<string, string | string[] | undefined> = {

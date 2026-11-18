@@ -9,6 +9,23 @@ const loginRequestSchema = z.object({
 });
 
 const session: FastifyPluginAsync<{ bankingApi: BankingApiClient }> = async (app, { bankingApi }) => {
+  app.get('/bff/session', async (request, reply) => {
+    const { session } = request;
+    const username = session.get('username');
+    const role = session.get('role');
+    const expiresAt = session.get('expiresAt');
+    if (username === undefined || role === undefined || expiresAt === undefined || expiresAt <= Date.now()) {
+      session.delete();
+      return sendProblem(request, reply, 401, 'NO_SESSION', 'Sin sesión', 'No hay una sesión activa.');
+    }
+    return reply.code(200).send({ username, role, expiresAt: new Date(expiresAt).toISOString() });
+  });
+
+  app.delete('/bff/session', async (request, reply) => {
+    request.session.delete();
+    return reply.code(204).send();
+  });
+
   app.post('/bff/session', async (request, reply) => {
     const body = loginRequestSchema.safeParse(request.body);
     if (!body.success) {

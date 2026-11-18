@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BankingApiClient, LoginResult } from '../src/clients/bankingApi.js';
 import { loadConfig } from '../src/config/env.js';
 import { buildApp } from '../src/app.js';
@@ -116,5 +116,79 @@ describe('POST /bff/session', () => {
     });
     expect(res.statusCode).toBe(415);
     expect(client.calls).toBe(0);
+  });
+});
+
+function cookieOf(res: { headers: Record<string, unknown> }): string {
+  const raw = res.headers['set-cookie'];
+  return (Array.isArray(raw) ? String(raw[0]) : String(raw)).split(';')[0] ?? '';
+}
+
+async function loginCookie(app: FastifyInstance): Promise<string> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/bff/session',
+    headers: JSON_HEADERS,
+    payload: { username: 'cliente1', password: 'x' },
+  });
+  return cookieOf(res);
+}
+
+const EXPIRED_COOKIE = /Max-Age=0|Expires=Thu, 01 Jan 1970/i;
+
+describe('GET /bff/session', () => {
+  let app: FastifyInstance;
+  afterEach(async () => {
+    vi.useRealTimers();
+    await app.close();
+  });
+
+  it('returns the current session without the token', async () => {
+    ({ app } = await appWith(ok));
+    const cookie = await loginCookie(app);
+    const res = await app.inject({ method: 'GET', url: '/bff/session', headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ username: 'cliente1', role: 'CLIENTE' });
+    expect(res.body).not.toContain(TOKEN);
+  });
+
+  it('returns 401 NO_SESSION without a cookie', async () => {
+    ({ app } = await appWith(ok));
+    const res = await app.inject({ method: 'GET', url: '/bff/session' });
+    expect(res.statusCode).toBe(401);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.json<{ code: string }>().code).toBe('NO_SESSION');
+  });
+
+  it('returns 401 NO_SESSION and clears the cookie when the session expired', async () => {
+    ({ app } = await appWith(ok));
+    const cookie = await loginCookie(app);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 901_000);
+    const res = await app.inject({ method: 'GET', url: '/bff/session', headers: { cookie } });
+    expect(res.statusCode).toBe(401);
+    expect(res.json<{ code: string }>().code).toBe('NO_SESSION');
+    expect(String(res.headers['set-cookie'])).toMatch(EXPIRED_COOKIE);
+  });
+});
+
+describe('DELETE /bff/session', () => {
+  let app: FastifyInstance;
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('returns 204 and expires the cookie', async () => {
+    ({ app } = await appWith(ok));
+    const cookie = await loginCookie(app);
+    const res = await app.inject({ method: 'DELETE', url: '/bff/session', headers: { cookie } });
+    expect(res.statusCode).toBe(204);
+    expect(String(res.headers['set-cookie'])).toMatch(EXPIRED_COOKIE);
+  });
+
+  it('returns 204 even without a session', async () => {
+    ({ app } = await appWith(ok));
+    const res = await app.inject({ method: 'DELETE', url: '/bff/session' });
+    expect(res.statusCode).toBe(204);
   });
 });
