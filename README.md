@@ -207,6 +207,32 @@ Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia 
 - **El límite diario se devuelve:** una transferencia reversada deja de contar para el límite del cliente.
 - Un cliente que intenta reversar recibe `403`. La reversa queda en la auditoría (`TRANSFER_REVERSED`).
 
+## Asistente de reclamos (IA)
+
+### Cómo usarlo
+- **Desde la pantalla:** entrá como `cliente1` y abrí **Reclamos** en el menú. Escribí qué pasó en «Contanos qué pasó» (de 10 a 2000 caracteres) y presioná **Clasificar**. Se muestra la categoría, la prioridad, un resumen y quién clasificó. **Nuevo reclamo** limpia la pantalla.
+- **Con `curl`** (sesión de `cliente1` en `cookies.txt`):
+  ```bash
+  curl -i -b cookies.txt -H 'Content-Type: application/json' \
+    -d '{"text":"Me cobraron dos veces con mi tarjeta 4111 1111 1111 1111"}' \
+    http://localhost:3000/api/v1/claims/classify
+  ```
+  Responde `200` con **exactamente** `{"categoria":"TARJETA","prioridad":"ALTA","resumen":"..."}` (valores del enunciado: categoría `FRAUDE`, `TRANSFERENCIA`, `TARJETA`, `CUENTA` u `OTRO`; prioridad `ALTA`, `MEDIA` o `BAJA`). El operador recibe `403`.
+
+### Modo simulado y LLM real
+- **Sin `ANTHROPIC_API_KEY` funciona igual, en modo simulado** (`CLAIMS_CLASSIFIER_MODE=simulated`, el valor del `backend/.env` entregado): no sale ninguna llamada a la red. La pantalla lo avisa con «Modo simulado (sin clave del LLM)».
+- **Para usar el LLM real:** en `backend/.env` poné `ANTHROPIC_API_KEY=<tu clave>` y `CLAIMS_CLASSIFIER_MODE=llm`, y reiniciá el backend. El modelo por defecto es `claude-opus-5-5`; se cambia con `CLAIMS_LLM_MODEL`.
+
+### Cómo se protege
+- **Enmascarado antes del LLM:** el texto se limpia primero (documentos de identidad, números de cuenta y de tarjeta, correos y teléfonos). El modelo solo ve el texto enmascarado. El texto del reclamo **no se guarda ni se loguea**; en la auditoría (`CLAIM_CLASSIFIED`) quedan quién y cuándo, y el resultado como `FUENTE:CATEGORIA:PRIORIDAD` (por ejemplo, `SIMULATED:FRAUDE:ALTA`), nunca el texto.
+- **La respuesta del modelo se valida contra el esquema** (las 3 claves, valores del enunciado, resumen de hasta 200 caracteres). Si no cumple, no se usa.
+- **Timeout de 6 s** (`CLAIMS_LLM_TIMEOUT`) y **respaldo por reglas:** si el modelo no responde, tarda, rechaza o contesta algo inválido, clasifica un conjunto de reglas locales y la respuesta es igualmente `200`.
+- **Quién clasificó** va en la cabecera `X-Classifier-Source`: `LLM`, `SIMULATED` o `RULES`.
+
+### Qué haría con más tiempo
+- **Un conjunto de evaluación del prompt** (reclamos etiquetados a mano) para medir la precisión del modelo y de las reglas al cambiar el prompt o el modelo.
+- **Límite de intentos (rate limit) en el endpoint**, porque cada llamada al LLM tiene costo.
+
 ## Datos de prueba para probar en local (ficticios)
 Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.
 

@@ -268,6 +268,25 @@ code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/transf
 check "R7. customer GET transfer returns 200" 200 "$code"
 contains "R7. customer sees REVERSADA" '"status":"REVERSADA"' "$(cat "$tmp/body")"
 
+# 4f. Claims assistant (RF9): the text is masked before classification; the body has exactly the three PDF keys.
+echo "== Claims"
+claim_text='Me robaron: usaron mi CI 4.567.890 y la tarjeta 4111 1111 1111 1111 sin mi permiso. Escriban a ana@mail.com o llamen al 0981 123 456.'
+claim_url="$bff/api/v1/claims/classify"
+code="$(curl -s -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' -b "$jar_c" -H 'Content-Type: application/json' \
+	-d "{\"text\":\"$claim_text\"}" "$claim_url")"
+check "C1. cliente1 POST claims/classify returns 200" 200 "$code"
+claim_body="$(cat "$tmp/body")"
+check "C2. body has exactly categoria, prioridad and resumen" '["categoria","prioridad","resumen"]' \
+	"$(node -e 'console.log(JSON.stringify(Object.keys(JSON.parse(process.argv[1])).sort()))' "$claim_body")"
+if grep -qE '"categoria":"(FRAUDE|TRANSFERENCIA|TARJETA|CUENTA|OTRO)"' <<<"$claim_body"; then pass "C3. categoria is in the enum"; else fail "C3. categoria is not in the enum"; fi
+if grep -qE '"prioridad":"(ALTA|MEDIA|BAJA)"' <<<"$claim_body"; then pass "C4. prioridad is in the enum"; else fail "C4. prioridad is not in the enum"; fi
+resumen_len="$(node -e 'console.log(JSON.parse(process.argv[1]).resumen.length)' "$claim_body")"
+if [[ "$resumen_len" =~ ^[0-9]+$ ]] && ((resumen_len > 0 && resumen_len <= 200)); then pass "C5. resumen has 1..200 characters ($resumen_len)"; else fail "C5. resumen length out of range ('$resumen_len')"; fi
+source_header="$(grep -i '^x-classifier-source:' "$tmp/headers" | tr -d '\r' | cut -d: -f2- | tr -d '[:space:]' || true)"
+if grep -qE '^(LLM|SIMULATED|RULES)$' <<<"$source_header"; then pass "C6. X-Classifier-Source present ($source_header)"; else fail "C6. X-Classifier-Source missing or invalid ('$source_header')"; fi
+code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar_o" -H 'Content-Type: application/json' -d "{\"text\":\"$claim_text\"}" "$claim_url")"
+check "C7. operador1 cannot classify claims (403)" 403 "$code"
+
 # 5. Logout
 code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$jar_c" -c "$jar_c" "$bff/bff/session")"
 check "5. DELETE /bff/session returns 204" 204 "$code"
@@ -295,6 +314,10 @@ n="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE action='TRANSFER_REVERS
 if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "R8. audit has TRANSFER_REVERSED for transfer:$rev_id ($n)"; else fail "R8. audit missing TRANSFER_REVERSED for transfer:$rev_id (got '$n')"; fi
 leaks="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE CONCAT(actor,'|',role,'|',action,'|',resource,'|',result,'|',ip,'|',correlation_id,'|',detail) LIKE '%Cliente1!2026%'" | tr -d '[:space:]')"
 check "6. no audit row contains the password" 0 "$leaks"
+n="$(audit_count CLAIM_CLASSIFIED cliente1)"
+if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "C8. audit has CLAIM_CLASSIFIED for cliente1 ($n)"; else fail "C8. audit missing CLAIM_CLASSIFIED for cliente1 (got '$n')"; fi
+leaks="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE CONCAT(actor,'|',role,'|',action,'|',resource,'|',result,'|',ip,'|',correlation_id,'|',detail) LIKE '%4111%' OR CONCAT(actor,'|',role,'|',action,'|',resource,'|',result,'|',ip,'|',correlation_id,'|',detail) LIKE '%ana@mail.com%'" | tr -d '[:space:]')"
+check "C9. no audit row contains the card number or the email of the claim" 0 "$leaks"
 
 echo
 if ((failures > 0)); then
