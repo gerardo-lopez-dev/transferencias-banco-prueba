@@ -113,28 +113,17 @@ jobs:
       - name: Resolve Maven dependencies
         working-directory: backend
         run: ./mvnw -B -ntp -q dependency:resolve
-      - name: Trivy gate (CRITICAL with fix available)
-        uses: aquasecurity/trivy-action@v0.33.1
+      # The trivy-action wrapper pins an old Trivy binary whose download fails on
+      # the runner, so install a current release with setup-trivy and call the CLI.
+      - uses: aquasecurity/setup-trivy@v0.3.1
         with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln
-          severity: CRITICAL
-          ignore-unfixed: true
-          skip-dirs: node_modules,target,dist
-          exit-code: '1'
+          version: v0.76.2
+          cache: true
       - name: Trivy report (HIGH and CRITICAL, informative)
-        if: always()
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          skip-dirs: node_modules,target,dist
-          format: table
-          output: trivy-report.txt
-          exit-code: '0'
+        run: >
+          trivy fs --scanners vuln --severity HIGH,CRITICAL
+          --skip-dirs node_modules,target,dist
+          --format table --output trivy-report.txt --exit-code 0 .
       - name: Upload Trivy report
         if: always()
         uses: actions/upload-artifact@v4
@@ -142,3 +131,7 @@ jobs:
           name: trivy-report
           path: trivy-report.txt
           if-no-files-found: ignore
+      - name: Trivy gate (CRITICAL with fix available)
+        run: >
+          trivy fs --scanners vuln --severity CRITICAL --ignore-unfixed
+          --skip-dirs node_modules,target,dist --exit-code 1 .
