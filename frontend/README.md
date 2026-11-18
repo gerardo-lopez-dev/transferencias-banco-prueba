@@ -11,6 +11,7 @@ SPA en **React 19 + TypeScript + Vite + shadcn/ui + Tailwind CSS 4** (ADR-028). 
 |---|---|---|
 | `/login` | Todos | Inicio de sesión, con validación y mensajes claros |
 | `/cuentas` | CLIENTE | «Mis cuentas»: una tarjeta por cuenta (número enmascarado, moneda, saldo con `formatMoney`, «Inactiva» si corresponde) con estados de carga, vacío y error |
+| `/cuentas/:accountId` | CLIENTE | Detalle de la cuenta (se llega desde la tarjeta): número enmascarado, moneda, saldo y tabla de movimientos con fecha en hora de Paraguay, monto con signo y saldo posterior. Filtro por **selector de rango de fechas** (shadcn `Popover` + `Calendar`, en español, semana desde el lunes, atajos «Últimos 7 días», «Últimos 30 días», «Este mes» y «Limpiar»), paginación «Anterior» / «Siguiente» y estado en la URL (`?from&to&page`) |
 | `/operaciones` | OPERADOR | «Operaciones» (provisoria: el contenido llega con la reversa) |
 | `/` | Con sesión | Redirige a la pantalla del rol |
 
@@ -23,11 +24,11 @@ src/
 ├── api/                  ÚNICO cliente HTTP (client.ts) + tipos generados de los contratos
 ├── features/             una carpeta por funcionalidad, como los módulos del backend
 │   ├── authentication/   LoginPage, RequireRole, useSession / useLogin / useLogout
-│   ├── accounts/         Mis cuentas: useAccounts, AccountCard, AccountsPage
+│   ├── accounts/         Mis cuentas y detalle: useAccounts, useAccount, useAccountEntries, AccountCard, AccountDetailPage, DateRangePicker
 │   └── operations/       Operaciones
 ├── components/ui/        componentes de shadcn/ui (los genera su CLI y quedan en el repo: código propio)
 ├── lib/                  utils.ts: `cn()` para combinar clases de Tailwind
-├── shared/               errors.ts (mensajes por `code`, nunca por texto) y money.ts (`formatMoney`)
+├── shared/               errors.ts (mensajes por `code`, nunca por texto), money.ts (`formatMoney`) y dates.ts (días en hora de Paraguay)
 └── test/                 MSW (handlers según los contratos) y helpers de render
 ```
 

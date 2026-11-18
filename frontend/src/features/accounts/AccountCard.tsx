@@ -1,4 +1,5 @@
 import { Landmark } from 'lucide-react'
+import { Link } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -9,7 +10,15 @@ import type { Account } from './api'
 export function AccountCard({ account }: { account: Account }) {
   const inactive = account.status === 'INACTIVE'
   return (
-    <Card data-testid="account-card" className={cn(inactive && 'opacity-60')}>
+    <Link
+      to={`/cuentas/${account.id}`}
+      aria-label={`Ver movimientos de ${account.maskedNumber}`}
+      className="block rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+    <Card
+      data-testid="account-card"
+      className={cn('transition-colors hover:bg-accent/40', inactive && 'opacity-60')}
+    >
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Landmark className="size-5 text-primary" aria-hidden="true" />
@@ -25,5 +34,6 @@ export function AccountCard({ account }: { account: Account }) {
         <p className="text-2xl font-semibold tabular-nums">{formatMoney(account.balance, account.currency)}</p>
       </CardContent>
     </Card>
+    </Link>
   )
 }

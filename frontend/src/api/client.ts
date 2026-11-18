@@ -2,6 +2,8 @@ import type { components } from './schema'
 
 export type Problem = components['schemas']['Problem']
 export type Account = components['schemas']['Account']
+export type LedgerEntry = components['schemas']['LedgerEntry']
+export type LedgerEntryPage = components['schemas']['LedgerEntryPage']
 
 type FieldErrors = Problem['errors']
 

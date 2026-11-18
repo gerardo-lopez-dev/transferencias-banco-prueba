@@ -87,6 +87,34 @@ function Probe() {
 }
 
 describe('expired session', () => {
+  it('opens the account detail from a card in "Mis cuentas"', async () => {
+    const id = 'cccccccc-0000-0000-0000-000000000001'
+    const account = { id, maskedNumber: '****1234', currency: 'PYG', balance: '15000000', status: 'ACTIVE' }
+    server.use(
+      getSessionHandler(clientSession),
+      http.get(url('/api/v1/accounts'), () => HttpResponse.json([account])),
+      http.get(url(`/api/v1/accounts/${id}`), () => HttpResponse.json(account)),
+      http.get(url(`/api/v1/accounts/${id}/entries`), () =>
+        HttpResponse.json({ items: [], page: 0, size: 10, totalItems: 0, totalPages: 0 }),
+      ),
+    )
+    const user = userEvent.setup()
+    const { router } = renderApp(routes, '/cuentas')
+
+    await user.click(await screen.findByRole('link', { name: 'Ver movimientos de ****1234' }))
+
+    expect(await screen.findByRole('heading', { name: '****1234' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(`/cuentas/${id}`)
+    expect(await screen.findByText('No hay movimientos en este período.')).toBeInTheDocument()
+  })
+
+  it('sends an operator who opens an account detail to /operaciones', async () => {
+    server.use(getSessionHandler(operatorSession))
+    const { router } = renderApp(routes, '/cuentas/cccccccc-0000-0000-0000-000000000001')
+    expect(await screen.findByRole('heading', { name: 'Operaciones' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/operaciones')
+  })
+
   it('shows a notice and goes to /login when an /api/* query answers 401', async () => {
     let apiCalls = 0
     server.use(

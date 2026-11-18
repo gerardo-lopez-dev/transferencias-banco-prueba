@@ -1,4 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
+import { AccountDetailPage } from '../features/accounts/AccountDetailPage'
 import { AccountsPage } from '../features/accounts/AccountsPage'
 import { LoginPage } from '../features/authentication/LoginPage'
 import { RequireRole } from '../features/authentication/RequireRole'
@@ -13,7 +14,15 @@ export const routes: RouteObject[] = [
   {
     // Route guards are UX only: the API authorizes every call (CONSTITUTION VI-bis).
     element: <RequireRole role="CLIENTE" />,
-    children: [{ element: <Layout />, children: [{ path: '/cuentas', element: <AccountsPage /> }] }],
+    children: [
+      {
+        element: <Layout />,
+        children: [
+          { path: '/cuentas', element: <AccountsPage /> },
+          { path: '/cuentas/:accountId', element: <AccountDetailPage /> },
+        ],
+      },
+    ],
   },
   {
     element: <RequireRole role="OPERADOR" />,
