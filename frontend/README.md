@@ -12,6 +12,7 @@ SPA en **React 19 + TypeScript + Vite + shadcn/ui + Tailwind CSS 4** (ADR-028). 
 | `/login` | Todos | Inicio de sesión, con validación y mensajes claros |
 | `/cuentas` | CLIENTE | «Mis cuentas»: una tarjeta por cuenta (número enmascarado, moneda, saldo con `formatMoney`, «Inactiva» si corresponde) con estados de carga, vacío y error |
 | `/cuentas/:accountId` | CLIENTE | Detalle de la cuenta (se llega desde la tarjeta): número enmascarado, moneda, saldo y tabla de movimientos con fecha en hora de Paraguay, monto con signo y saldo posterior. Filtro por **selector de rango de fechas** (shadcn `Popover` + `Calendar`, en español, semana desde el lunes, atajos «Últimos 7 días», «Últimos 30 días», «Este mes» y «Limpiar»), paginación «Anterior» / «Siguiente» y estado en la URL (`?from&to&page`) |
+| `/transferir` | CLIENTE | «Transferir» (`?from=<accountId>` preselecciona el origen): formulario, confirmación y resultado. Se llega con el botón «Transferir» de «Mis cuentas» y del detalle de la cuenta. Ver «Transferencias» abajo |
 | `/operaciones` | OPERADOR | «Operaciones» (provisoria: el contenido llega con la reversa) |
 | `/` | Con sesión | Redirige a la pantalla del rol |
 
@@ -25,6 +26,7 @@ src/
 ├── features/             una carpeta por funcionalidad, como los módulos del backend
 │   ├── authentication/   LoginPage, RequireRole, useSession / useLogin / useLogout
 │   ├── accounts/         Mis cuentas y detalle: useAccounts, useAccount, useAccountEntries, AccountCard, AccountDetailPage, DateRangePicker
+│   ├── transfers/        TransferPage (formulario, confirmación, resultado) y useTransfer (`api.ts`)
 │   └── operations/       Operaciones
 ├── components/ui/        componentes de shadcn/ui (los genera su CLI y quedan en el repo: código propio)
 ├── lib/                  utils.ts: `cn()` para combinar clases de Tailwind
@@ -38,6 +40,12 @@ src/
 - Las mutaciones **nunca se reintentan solas**.
 - Ante un **401 de la API**, la app muestra «Tu sesión expiró. Volvé a ingresar.» y vuelve al login.
 - **Sin configuración por entorno:** el mismo build sirve en todos los entornos.
+
+## Transferencias (`features/transfers`)
+- **Formulario** (React Hook Form + Zod): origen (`Select`, solo cuentas **activas**), número de destino (8 a 20 dígitos), monto como **texto** y descripción opcional (hasta 140). El monto se valida según la moneda del origen con `normalizeAmount` (`shared/money.ts`): PYG solo dígitos (los puntos de miles se quitan) y USD hasta 2 decimales (coma o punto). Nunca pasa por `number`.
+- **Confirmación** (`AlertDialog`): resumen con el origen y el destino enmascarados (`****` + últimos 4), el monto formateado y la descripción. «Volver» no envía nada.
+- **Clave de idempotencia:** `crypto.randomUUID()` al presionar «Confirmar». El intento (`{ key, body }`) lo guarda la mutación: «Reintentar» reenvía **el mismo cuerpo con la misma clave**. Si el usuario vuelve a enviar los mismos datos después de un resultado incierto, también se conserva la clave. Un intento distinto (otros datos, o después de un rechazo definitivo) usa una clave nueva. `useTransfer` usa `retry: false` y `AbortSignal.timeout(15000)`: **nunca se reintenta solo**.
+- **Resultados:** 201 → tarjeta «Transferencia realizada» (y se invalidan las cuentas y los movimientos); 422 y 400 → mensaje por `code` (definitivo); timeout, error de red, 502, 503 o 504 → «No pudimos confirmar la transferencia…» con «Reintentar» (incierto). Cualquier otro error muestra el mensaje genérico y el «Código de seguimiento».
 
 ## Interfaz
 - **shadcn/ui + Tailwind CSS 4** (plugin `@tailwindcss/vite`). Para agregar un componente: `npx shadcn@latest add <nombre>`; queda en `src/components/ui/` y se puede editar.

@@ -102,7 +102,7 @@ Abrí la URL que imprime Vite, normalmente `http://localhost:5173`.
 ./scripts/e2e-login.sh           # levanta todo, ejecuta los pasos y termina con exit 0 si todo pasa
 ./scripts/e2e-login.sh --clean   # igual, pero al salir borra también el volumen de la base (down -v)
 ```
-Levanta SQL Server, API y BFF reales, recorre login, sesión, rechazo 403 al operador, logout y revisa la auditoría. Al salir detiene lo que lanzó.
+Levanta SQL Server, API y BFF reales, recorre login, sesión, rechazo 403 al operador, cuentas, movimientos, transferencias (completada, misma clave repetida, saldo insuficiente, clave faltante), logout y revisa la auditoría (incluye `TRANSFER_COMPLETED`). Al salir detiene lo que lanzó.
 
 ### Probar con `curl` contra el BFF
 ```bash
@@ -140,6 +140,47 @@ El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guar
 
 ### Decisiones de diseño
 - **Movimientos con paginación por offset** (`page` + `size`, orden `occurredAt` desc e `id` desc): es simple, permite «Página X de Y» y alcanza para este volumen. Si entra un movimiento mientras el cliente pasa de página, una fila puede repetirse; se acepta. La alternativa (keyset) y el detalle están en el ADR-029 de `DECISIONES.md`.
+
+## Transferir
+
+### Cómo hacerlo
+- **Desde la pantalla:** entrá como `cliente1`, en «Mis cuentas» presioná **Transferir** (o el botón del detalle de una cuenta, que ya elige el origen). Completá el número de destino (por ejemplo `2000004321`, la cuenta `****4321` de `cliente2`), el monto y una descripción opcional, presioná **Continuar**, revisá el resumen y **Confirmar**.
+- **Con `curl`** (con la sesión de `cliente1` en `cookies.txt`; la clave de idempotencia es obligatoria):
+  ```bash
+  curl -i -b cookies.txt -H 'Content-Type: application/json' \
+    -H "Idempotency-Key: $(uuidgen)" \
+    -d '{"sourceAccountId":"cccccccc-0000-0000-0000-000000000001","destinationAccountNumber":"2000004321","amount":"1500000","description":"Alquiler"}' \
+    http://localhost:3000/api/v1/transfers
+  ```
+  Responde `201` con la transferencia `COMPLETADA`. Un rechazo de negocio responde `422` con el `code` (`INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`, `DESTINATION_NOT_FOUND`, `DESTINATION_INACTIVE`, `SAME_ACCOUNT`, `CURRENCY_MISMATCH`, `SOURCE_INACTIVE`) y el `transferId` de la transferencia `RECHAZADA`.
+
+### Reglas
+- **Misma moneda:** el origen y el destino deben tener la misma moneda (no hay conversión). El destino puede ser de otro cliente.
+- **Monto:** texto, mayor que cero, con la escala de la moneda (PYG sin decimales, USD con 2).
+- **Límite diario** por **cliente y moneda**: 20.000.000 PYG o 3.000,00 USD, sumando todas sus cuentas, contado por **día calendario de Paraguay** (UTC-3). Una transferencia rechazada no consume el límite.
+- La cuenta de origen tiene que ser del cliente del token (si no, 404) y estar activa.
+
+### Idempotencia (en 4 líneas)
+1. El cliente genera una clave (UUID) por intento y la manda en `Idempotency-Key`.
+2. El backend guarda la clave junto con una huella del pedido: la **misma clave y el mismo pedido** devuelven el resultado original, sin volver a mover dinero.
+3. La **misma clave con otro pedido** es un `422 IDEMPOTENCY_KEY_REUSED`.
+4. Si dos pedidos con la misma clave llegan a la vez, el segundo espera al primero (clave única por cliente) y devuelve su resultado: un solo débito. Detalle en el ADR-030.
+
+**Relación con la Parte B (el gateway corta, el backend termina):** si el BFF o el navegador vencen por timeout (`504 UPSTREAM_TIMEOUT`), el cliente no sabe si el débito se aplicó. La pantalla ofrece «Reintentar» y reenvía **la misma clave**: el backend devuelve el resultado original y **no debita dos veces**.
+
+### Concurrencia
+Cada transferencia toma un bloqueo de escritura de fila **en un orden fijo** (primero el acumulado diario y después las dos cuentas, ordenadas por id), así que dos transferencias cruzadas no se traban entre sí (ADR-031). Además la tabla de cuentas tiene un `CHECK (balance >= 0)` como red de seguridad: el saldo nunca queda negativo. El límite diario se controla con una fila de acumulado por cliente y moneda (ADR-032).
+
+### RA6: 50 transferencias simultáneas (evidencia)
+Con el stack levantado (`docker compose --env-file backend/.env up --build -d`, o las 3 piezas en desarrollo) y la base recién creada:
+```bash
+./scripts/ra6-concurrency.sh 400000 50    # monto y cantidad (por defecto 100000 y 50)
+```
+Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia `cliente2` (****4321), cada uno con su clave, y verifica: saldo final = inicial − completadas × monto, el destino acreditado con lo mismo, ningún saldo negativo y un movimiento nuevo por transferencia completada. Con 400.000 por transferencia se completan 37 y 13 se rechazan por `INSUFFICIENT_FUNDS`. La salida queda en `docs/evidencia/`. Evidencia de la corrida: [`docs/evidencia/ra6-2026-11-18-121703.txt`](docs/evidencia/ra6-2026-11-18-121703.txt). Cada corrida cambia los saldos: para repetirla con la semilla limpia, `docker compose --env-file backend/.env down -v` y volver a levantar.
+
+### Qué haría con más tiempo
+- **Vencimiento de las claves de idempotencia** (por ejemplo, purgar las de más de 24 h con un job): hoy la tabla solo crece.
+- **Límite de intentos (rate limit) en las transferencias** (RA3), también para frenar la enumeración de cuentas por `DESTINATION_NOT_FOUND`.
 
 ## Datos de prueba para probar en local (ficticios)
 Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.
