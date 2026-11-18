@@ -330,6 +330,53 @@ paths:
           $ref: '#/components/responses/TransferNotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/claims/classify:
+    post:
+      operationId: classifyClaim
+      summary: Classify the free text of a claim (RF9)
+      description: >-
+        Masks identity documents, account and card numbers, emails and phones, and classifies the masked text with
+        an LLM. If the model is unavailable, slow, refuses or answers something invalid, the response comes from a
+        rule-based fallback, so a valid text always gets a 200. The body has exactly `categoria`, `prioridad` and
+        `resumen` (the keys and values fixed by the exercise); who classified is in the `X-Classifier-Source` header.
+        The claim text is never stored or logged.
+      tags: [Claims]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimRequest'
+      responses:
+        '200':
+          description: The claim, classified
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+            X-Classifier-Source:
+              description: >-
+                Who produced the classification: `LLM` (the model), `SIMULATED` (simulated mode, no network) or
+                `RULES` (the fallback).
+              required: true
+              schema:
+                type: string
+                enum: [LLM, SIMULATED, RULES]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimClassification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/operations/transfers:
     get:
       operationId: listRecentTransfers
@@ -531,6 +578,31 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    ClaimRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 10
+          maxLength: 2000
+          description: Free text of the claim (10 to 2000 characters, ignoring leading and trailing spaces).
+    ClaimClassification:
+      type: object
+      additionalProperties: false
+      required: [categoria, prioridad, resumen]
+      properties:
+        categoria:
+          type: string
+          enum: [FRAUDE, TRANSFERENCIA, TARJETA, CUENTA, OTRO]
+        prioridad:
+          type: string
+          enum: [ALTA, MEDIA, BAJA]
+        resumen:
+          type: string
+          minLength: 1
+          maxLength: 200
     LoginRequest:
       type: object
       required: [username, password]

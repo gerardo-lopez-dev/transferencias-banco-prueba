@@ -25,6 +25,9 @@ public enum AuditAction {
 	REVERSAL_REJECTED,
 
 	/** A customer asked for a transfer that is not theirs. */
-	TRANSFER_ACCESS_DENIED
+	TRANSFER_ACCESS_DENIED,
+
+	/** A claim was classified (the result says by whom, the category and the priority; never the text). */
+	CLAIM_CLASSIFIED
 
 }
