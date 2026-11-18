@@ -53,8 +53,9 @@ management:
   endpoints:
     web:
       exposure:
-        # Only health and info: nothing like env, beans or heapdump is ever exposed.
-        include: health,info
+        # Nothing like env, beans or heapdump is ever exposed. With a management port (local and prod set one)
+        # these three are served ONLY there; the API port has no actuator at all (RA4, D2).
+        include: health,info,prometheus
   endpoint:
     health:
       # Anonymous callers only see the status, never components or details.

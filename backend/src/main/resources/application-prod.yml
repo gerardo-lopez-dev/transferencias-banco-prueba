@@ -17,6 +17,11 @@ server:
   # The port is assigned by the platform (factor 11, Hoffman: «Port Binding»).
   port: ${SERVER_PORT}
 
+management:
+  server:
+    # No default, like the API port: the platform assigns it and its scraper reads it (factor 11).
+    port: ${MANAGEMENT_PORT}
+
 logging:
   structured:
     format:

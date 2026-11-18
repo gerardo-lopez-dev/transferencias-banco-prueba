@@ -31,6 +31,8 @@ bff_port="$(env_value bff/.env BFF_PORT)"
 api_port="$(env_value backend/.env SERVER_PORT)"
 bff_port="${bff_port:-3000}"
 api_port="${api_port:-8080}"
+management_port="$(env_value backend/.env MANAGEMENT_PORT || true)"
+management_port="${management_port:-8081}"
 bff="http://localhost:${bff_port}"
 api="http://localhost:${api_port}"
 
@@ -101,7 +103,7 @@ backend_pid=$!
 (cd bff && exec node --env-file=.env dist/server.js >"$logs/bff.log" 2>&1) &
 bff_pid=$!
 
-wait_http "$api/actuator/health" 180 "Backend" "$logs/backend.log"
+wait_http "http://localhost:${management_port}/actuator/health" 180 "Backend" "$logs/backend.log"
 wait_http "$bff/bff/health" 60 "BFF" "$logs/bff.log"
 
 echo "== Login flow"

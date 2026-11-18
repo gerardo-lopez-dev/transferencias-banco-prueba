@@ -47,6 +47,8 @@ services:
       # (users and accounts). A real deployment uses "prod" (JSON logs, no seed, no defaults).
       SPRING_PROFILES_ACTIVE: local
       SERVER_PORT: "8080"
+      # Actuator (health, info, prometheus) lives on its own management port, never on the API port.
+      MANAGEMENT_PORT: "8081"
       # Same credentials as backend/.env, but the database host is the compose service.
       DB_URL: jdbc:sqlserver://sqlserver:1433;databaseName=banking;encrypt=false
     depends_on:
@@ -56,9 +58,11 @@ services:
         condition: service_completed_successfully
     ports:
       - "8080:8080"
+      # Published only for the local demo (metrics); in a real platform the scraper reads it internally.
+      - "8081:8081"
     healthcheck:
       # curl ships with the eclipse-temurin JRE image.
-      test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
+      test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 30
