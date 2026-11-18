@@ -12,24 +12,47 @@ Módulo web de transferencias para la banca digital de Banco Prueba S.A.
 | Base de datos | SQL Server 2022 (Docker), migraciones Flyway por módulo | `backend/src/main/resources/db/` |
 | Contratos | OpenAPI 3.1 (API first) | `api/` |
 
-> 🚧 En construcción: el README completo (decisiones, supuestos, pendientes y declaración de uso de IA) se completa al final.
+> **Prueba técnica** · Analista de Desarrollo Digital (Fullstack), nivel avanzado · Zeta Banco.
+> Todos los datos son ficticios. En la raíz también están [`INCIDENTE.md`](INCIDENTE.md) (Parte B), [`RESPUESTAS.md`](RESPUESTAS.md) (Parte C) y las decisiones de diseño en [`docs/decisiones.md`](docs/decisiones.md).
 
-## Integración continua (RA5)
-El pipeline `.github/workflows/ci.yml` corre en cada push y pull request a `main` (y en las ramas `feat/**`). Cinco jobs en paralelo:
+## Índice
+- [Inicio rápido](#inicio-rápido)
+- [Cómo cumple el enunciado](#cómo-cumple-el-enunciado)
+- [Arquitectura](#arquitectura) · [Decisiones de diseño](docs/decisiones.md)
+- [Levantar en local](#levantar-en-local-desarrollo-3-terminales) · [Levantar todo con Docker](#levantar-todo-con-docker-un-comando)
+- Funcionalidades: [Iniciar sesión](#iniciar-sesión-probar-de-punta-a-punta) · [Transferir](#transferir) · [Mis transferencias](#mis-transferencias-cliente) · [Reversar](#reversar-una-transferencia-operador) · [Asistente de reclamos](#asistente-de-reclamos-ia)
+- Operación: [Observabilidad (RA4)](#observabilidad-ra4) · [Outbox (RA2)](#eventos-y-outbox-ra2) · [Integración continua (RA5)](#integración-continua-ra5)
+- [Datos de prueba](#datos-de-prueba-para-probar-en-local-ficticios) · [Pruebas](#pruebas)
+- [Supuestos](#supuestos) · [Qué falta y qué haría con más tiempo](#qué-falta-y-qué-haría-con-más-tiempo) · [Cómo se trabajó](#cómo-se-trabajó) · [Declaración de uso de IA](#declaración-de-uso-de-ia)
 
-| Job | Qué hace |
-|---|---|
-| `backend` | `./mvnw verify` con Java 21: compila y corre todas las pruebas, incluidas las de integración contra SQL Server real (Testcontainers). Si falla, sube los reportes de Surefire/Failsafe. |
-| `bff` | Node 24: `npm ci`, `typecheck`, pruebas y `build`. |
-| `frontend` | Node 24: `npm ci`, `lint`, `typecheck`, pruebas y `build`. |
-| `sast` | **Semgrep** (CLI en su imagen oficial, sin cuenta ni token) con las reglas `p/java`, `p/typescript` y `p/secrets`. Falla ante cualquier hallazgo de severidad `ERROR`. |
-| `dependencies` | **Trivy** sobre `backend/pom.xml` y los dos `package-lock.json`. Falla ante vulnerabilidades `CRITICAL` que ya tengan arreglo; además guarda el reporte `HIGH` y `CRITICAL` como artefacto `trivy-report`. |
+## Inicio rápido
+```bash
+# 1. Variables de entorno: copiar los .env enviados por correo, o generarlos
+./scripts/init-env.sh
+# 2. Levantar todo (SQL Server + API + BFF con el frontend compilado)
+docker compose --env-file backend/.env up --build
+# 3. Abrir http://localhost:3000 y entrar con cliente1 / Cliente1!2026
+```
+El detalle de cada paso está en [Levantar en local](#levantar-en-local-desarrollo-3-terminales) y [Levantar todo con Docker](#levantar-todo-con-docker-un-comando). Sin clave del LLM, el asistente de reclamos funciona en **modo simulado**.
 
-**Por qué no CodeQL:** el repositorio es privado y CodeQL (code scanning) en repos privados requiere GitHub Advanced Security, que es de pago. Semgrep CLI y Trivy son gratuitos y corren en el propio runner.
-
-**Dependabot** (`.github/dependabot.yml`) abre cada semana PR de actualización para Maven (`/backend`), npm (`/bff` y `/frontend`) y las GitHub Actions, con un máximo de 5 PR abiertos por ecosistema.
-
-**Dónde ver los resultados:** pestaña *Actions* del repositorio (cada job muestra su log) y, al final de cada corrida, la sección *Artifacts* (`trivy-report`, `backend-test-reports` si hubo fallas). La insignia de arriba requiere sesión en GitHub porque el repositorio es privado.
+## Cómo cumple el enunciado
+| Requisito | Dónde y cómo | Prueba principal |
+|---|---|---|
+| **RF1** Autenticación | Login con usuario y contraseña, Argon2id, JWT HS256 de 15 min (algoritmo, `iss`, `aud` y `exp` validados). El token vive en el BFF, en una cookie `HttpOnly` | `LogInInputPort`, pruebas de rechazo de tokens, e2e |
+| **RF2** Cuentas | Número enmascarado `****1234`, moneda y saldo. La propiedad sale del token; una cuenta ajena es 404 y queda auditada | `AccountControllerTest` (**acceso a cuenta ajena**) |
+| **RF3** Movimientos | Paginados en el servidor, filtro por rango de fechas (días de Paraguay), orden descendente, inmutables | `AccountEntriesControllerTest` |
+| **RF4** Transferencia | `LedgerSentinel`: validaciones, límite diario por moneda y **una sola transacción** para débito, crédito, movimientos, estado, auditoría y evento | `TransferRulesTest` (**saldo insuficiente**, atomicidad) |
+| **RF5** Estados y reversa | `PENDIENTE` → `COMPLETADA` / `RECHAZADA` (con motivo). El operador reversa dentro de las 24 h con contra-asientos | `TransferReversalFlowTest` (**reversa**) |
+| **RF6** Idempotencia | `Idempotency-Key` por cliente con huella del cuerpo; un reintento devuelve el mismo resultado sin debitar | `TransferIdempotencyTest` (**idempotencia**, también 10 pedidos simultáneos) |
+| **RF7** Concurrencia | Bloqueo de fila en orden fijo + `CHECK (balance >= 0)` | `TransferConcurrencyTest` (**concurrencia**) |
+| **RF8** Auditoría | `audit.tbq_audit_log` inmutable: login, transferencias, reversas, accesos denegados y reclamos, sin contraseñas, tokens ni textos sensibles | pruebas de auditoría por módulo |
+| **RF9** Reclamos con IA | Enmascarado antes del LLM, validación del esquema, timeout y respaldo por reglas, clave solo por entorno, modo simulado | `ClaimControllerTest` (**enmascaramiento antes del LLM**) |
+| **Frontend** | Login, cuentas, movimientos con filtros y paginación, transferencia con confirmación y errores claros, reclamos, mis transferencias, operaciones y avisos | 130 pruebas (Vitest + Testing Library + MSW) |
+| **RA2** Outbox | Evento en la misma transacción, relay con reintentos, consumidor idempotente | `OutboxRelayTest`, `NotificationsConsumerTest` |
+| **RA4** Observabilidad | Logs JSON con correlación de punta a punta, salud y métricas (transferencias por estado, latencia) | `ManagementPortTest`, `TransferMetricsTest` |
+| **RA5** Integración continua | GitHub Actions: build, pruebas, SAST (Semgrep) y dependencias (Trivy) | `.github/workflows/ci.yml` |
+| **RA6** 50 concurrentes | 50 transferencias simultáneas con el saldo final exacto y evidencia versionada | `TransferConcurrencyTest`, `docs/evidencia/` |
+| Formato | Todas las tablas con prefijo `tbq_`; la clase que ejecuta las transferencias es `LedgerSentinel` | — |
 
 ## Arquitectura
 El backend usa **arquitectura hexagonal** (puertos y adaptadores, Alistair Cockburn). La organización en carpetas sigue el libro **Davi Vieira, *Designing Hexagonal Architecture with Java* (2.ª ed., Packt, 2023)**: cada módulo se divide en tres hexágonos, `domain`, `application` y `framework`.
@@ -302,6 +325,23 @@ El relay entrega **al menos una vez** (*at-least-once*): si la app cae después 
 - Una **retención** de los eventos `PUBLISHED` de más de N días (la tabla solo crece).
 - Un adaptador de un **broker real** (Kafka o RabbitMQ) detrás del mismo puerto de publicación, sin tocar los casos de uso.
 
+## Integración continua (RA5)
+El pipeline `.github/workflows/ci.yml` corre en cada push y pull request a `main` (y en las ramas `feat/**`). Cinco jobs en paralelo:
+
+| Job | Qué hace |
+|---|---|
+| `backend` | `./mvnw verify` con Java 21: compila y corre todas las pruebas, incluidas las de integración contra SQL Server real (Testcontainers). Si falla, sube los reportes de Surefire/Failsafe. |
+| `bff` | Node 24: `npm ci`, `typecheck`, pruebas y `build`. |
+| `frontend` | Node 24: `npm ci`, `lint`, `typecheck`, pruebas y `build`. |
+| `sast` | **Semgrep** (CLI en su imagen oficial, sin cuenta ni token) con las reglas `p/java`, `p/typescript` y `p/secrets`. Falla ante cualquier hallazgo de severidad `ERROR`. |
+| `dependencies` | **Trivy** sobre `backend/pom.xml` y los dos `package-lock.json`. Falla ante vulnerabilidades `CRITICAL` que ya tengan arreglo; además guarda el reporte `HIGH` y `CRITICAL` como artefacto `trivy-report`. |
+
+**Por qué no CodeQL:** el repositorio es privado y CodeQL (code scanning) en repos privados requiere GitHub Advanced Security, que es de pago. Semgrep CLI y Trivy son gratuitos y corren en el propio runner.
+
+**Dependabot** (`.github/dependabot.yml`) abre cada semana PR de actualización para Maven (`/backend`), npm (`/bff` y `/frontend`) y las GitHub Actions, con un máximo de 5 PR abiertos por ecosistema.
+
+**Dónde ver los resultados:** pestaña *Actions* del repositorio (cada job muestra su log) y, al final de cada corrida, la sección *Artifacts* (`trivy-report`, `backend-test-reports` si hubo fallas). La insignia de arriba requiere sesión en GitHub porque el repositorio es privado.
+
 ## Datos de prueba para probar en local (ficticios)
 Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.
 
@@ -327,7 +367,63 @@ Movimientos de prueba (HU-04.1): `****1234` trae 35, `****5678` 7, `****4321` 22
 
 ## Pruebas
 ```bash
-cd backend && ./mvnw verify     # contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
-cd bff && npm test
-cd frontend && npm test
+cd backend && ./mvnw verify     # 656 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
+cd bff && npm test              # 56 pruebas
+cd frontend && npm test         # 130 pruebas
+./scripts/e2e-login.sh          # 94 chequeos de punta a punta contra el sistema real
 ```
+Las **pruebas mínimas del enunciado** están en la tabla [Cómo cumple el enunciado](#cómo-cumple-el-enunciado): saldo insuficiente, idempotencia, concurrencia, reversa, acceso a cuenta ajena, enmascaramiento antes del LLM y pruebas del frontend. Las de integración nunca usan H2: corren contra SQL Server 2022 en Docker.
+
+## Supuestos
+El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo; mientras no haya respuesta, rigen estos supuestos (y cambiarlos es configuración o una regla acotada, no un rediseño):
+
+| # | Supuesto | Por qué |
+|---|---|---|
+| 1 | El operador reversa desde la pantalla **«Operaciones»** y también por API | RF5 no fija dónde; el frontend no lista una pantalla para el operador |
+| 2 | El operador **no tiene cuentas**: ve las transferencias de todos los clientes de las últimas 24 h | Es un rol del banco, no un cliente |
+| 3 | El límite diario es **por moneda** (20.000.000 PYG y 3.000 USD, independientes), por **día calendario de Paraguay**, **incluye** transferencias entre cuentas propias, y una transferencia **reversada deja de contar** | Lectura más estricta y segura de RF4 |
+| 4 | Solo hay transferencias **dentro de Banco Prueba** (sin interbancarias) | RF4 valida que el destino exista y esté activo, así que tiene que estar en nuestra base |
+| 5 | Los rechazos por regla de negocio (saldo, límite, destino, moneda, misma cuenta, origen inactivo) **se registran como `RECHAZADA` con su motivo**; los errores de formato (400) no | RF5 pide el estado `RECHAZADA` «con motivo», y así un reintento con la misma clave devuelve el mismo rechazo |
+| 6 | Una reversa se **rechaza** si la cuenta de destino no tiene saldo para devolver el dinero | Ningún saldo puede quedar negativo |
+| 7 | Las 24 h de la reversa se cuentan **desde que la transferencia quedó COMPLETADA** | Es el momento en que el dinero se movió |
+| 8 | **Un solo backend y una sola base** (monolito modular, sin microservicios ni broker) | Permite que el débito, el crédito y el evento sean una transacción local (ver ADR-025 en [`docs/decisiones.md`](docs/decisiones.md)) |
+| 9 | La sesión dura **15 minutos** sin refresh token | RF1 pide un JWT de 15 minutos o menos; el refresh token es parte de RA3, no elegido |
+| 10 | La base se crea **con datos de prueba** (usuarios, cuentas y movimientos) | Solo porque es una prueba técnica; la semilla está separada y **no corre en `prod`** |
+
+## Qué falta y qué haría con más tiempo
+**Requerimientos avanzados elegidos:** RA2 (outbox), RA4 (observabilidad), RA5 (integración continua) y RA6 (50 transferencias concurrentes). **No se hicieron** RA1 (moneda cruzada), RA3 (seguridad reforzada) ni RA7 (modelo de amenazas STRIDE).
+
+Con más tiempo:
+- **Seguridad (RA3):** rate limit en el login y en las transferencias, bloqueo temporal tras 5 intentos fallidos, refresh token con rotación. Hoy `DESTINATION_NOT_FOUND` permite averiguar si un número de cuenta existe; el rate limit lo mitiga.
+- **Timeouts coordinados:** un `LOCK_TIMEOUT` en la transacción de la transferencia, menor que el timeout del BFF, para que una espera de bloqueo larga termine en un error limpio en vez de un éxito tardío (ver [`INCIDENTE.md`](INCIDENTE.md), sección 5).
+- **Retención:** borrar las claves de idempotencia de más de 24 h y los eventos del outbox ya publicados de más de N días.
+- **Paginación por cursor** en movimientos y transferencias, que no se corre cuando llegan filas nuevas.
+- **Broker real** (Kafka o RabbitMQ) como otro adaptador del outbox, sin tocar los casos de uso.
+- **LLM:** un conjunto de evaluación para medir y ajustar el prompt del asistente de reclamos, y probarlo con una clave real.
+- **STRIDE (RA7):** documentar el modelo de amenazas del flujo de transferencia.
+- **Frontend:** dividir el bundle (hoy ~550 kB) con carga diferida por ruta.
+
+## Cómo se trabajó
+Este repositorio es el **único que se entrega**, pero el trabajo se organizó desde un **repositorio padre aparte** (privado, **no incluido en esta entrega**), que tiene este repositorio como submódulo `app/`. El repo padre contiene el material de planificación:
+- **Especificaciones con [OpenSpec](https://github.com/Fission-AI/OpenSpec):** cada historia se trabajó como un cambio de OpenSpec: propuesta (por qué y qué), specs con escenarios (qué tiene que pasar), diseño (decisiones y alternativas) y tareas. El autor leyó y aprobó cada plan **antes** de implementar. Al terminar, el cambio se archiva y sus specs pasan a la especificación vigente.
+- **Registro de decisiones (ADR):** 34 decisiones con contexto, alternativas y fuentes. Las de diseño están resumidas en [`docs/decisiones.md`](docs/decisiones.md), con la misma numeración.
+- **Backlog** con épicas e historias trazadas a cada commit (`(HU-xx.y)` en el asunto y `Refs:` al pie), PRD por épica y una **constitución** del proyecto: reglas no negociables sobre dinero, seguridad, arquitectura y estilo, contra las que se revisó cada cambio.
+- **Fuentes verificadas** (OWASP, RFC 9457, el borrador IETF de `Idempotency-Key`, libros de arquitectura y patrones) usadas para justificar las decisiones.
+
+En este repositorio, cada historia se entregó en **un PR por componente** (backend → BFF → frontend), integrados con *merge commit* para conservar los commits chicos.
+
+## Declaración de uso de IA
+**Herramientas usadas:** Claude Code (Anthropic), con dos modelos: **Claude Opus** para planificar (propuestas, specs, diseño y tareas de OpenSpec, los ADR), revisar cada cambio y explicarlo, y **Claude Sonnet** como subagente para implementar las tareas una por una. También se usó OpenSpec como marco de especificación.
+
+**En qué partes:**
+- **Planificación y documentación:** borradores de los PRD, specs, diseños, ADR, README, `INCIDENTE.md` y `RESPUESTAS.md`.
+- **Código:** implementación de las tareas del backend, el BFF y el frontend, sus pruebas, los scripts (`e2e-login.sh`, `ra6-concurrency.sh`, `init-env.sh`) y el pipeline de CI.
+- **El asistente de reclamos** usa además un LLM en tiempo de ejecución (Claude, por su SDK oficial), que en esta entrega corre en **modo simulado** porque no hay clave.
+
+**Cómo se validó lo sugerido:**
+- **Antes de implementar:** cada plan lo **leyó y aprobó el autor**, y se contrastó con el enunciado y con la constitución del proyecto. Las citas de fuentes (OWASP, RFC, libros) se verificaron contra la versión oficial.
+- **Lógica y dinero:** pruebas automatizadas para cada requisito (656 en el backend, 56 en el BFF, 130 en el frontend y 94 chequeos e2e), contra **SQL Server real**, incluidas las pruebas mínimas del enunciado, concurrencia real con hilos y la evidencia de RA6 contra el sistema levantado.
+- **Revisión de cada cambio:** el modelo de planificación revisó cada diff contra el diseño y la constitución, volvió a correr las pruebas y corrigió lo que encontró (por ejemplo, un problema de refresco de pantalla, un script de e2e que fallaba en silencio, o referencias a documentos que no estaban en este repositorio). El autor probó la aplicación a mano y autorizó cada commit.
+- **Seguridad y datos:** reglas verificadas por código y por pruebas (ArchUnit para las dependencias, enmascarado garantizado por tipos, ningún dato sensible en logs ni auditoría), más análisis estático (Semgrep) y de dependencias (Trivy) en cada cambio.
+
+El autor puede explicar y modificar en vivo cualquier parte de la entrega.
