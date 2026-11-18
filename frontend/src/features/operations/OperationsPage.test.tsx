@@ -1,0 +1,144 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { afterEach, describe, expect, it } from 'vitest'
+import { toast } from 'sonner'
+import { problem, url } from '../../test/handlers'
+import { renderApp } from '../../test/renderApp'
+import { server } from '../../test/server'
+import { OperationsPage } from './OperationsPage'
+
+afterEach(() => toast.dismiss())
+
+const item = {
+  sourceMaskedNumber: '****1234',
+  destinationMaskedNumber: '****4321',
+  currency: 'PYG',
+  description: null,
+  rejectionReason: null,
+  completedAt: '2026-11-18T15:00:00Z',
+  reversedAt: null,
+  reversedBy: null,
+  createdAt: '2026-11-18T15:00:00Z',
+  customerUsername: 'cliente1',
+  reversible: false,
+}
+const open = { ...item, id: 't1', status: 'COMPLETADA', amount: '500000', reversible: true }
+const rejected = {
+  ...item,
+  id: 't2',
+  status: 'RECHAZADA',
+  amount: '1000',
+  rejectionReason: 'SAME_ACCOUNT',
+  customerUsername: null,
+}
+const reversed = { ...open, reversible: false, status: 'REVERSADA', reversedAt: '2026-11-18T16:00:00Z', reversedBy: 'operador1' }
+
+const page = (items: unknown[]) => ({ items, page: 0, size: 10, totalItems: items.length, totalPages: 1 })
+
+function mockList(...pages: unknown[][]) {
+  let call = 0
+  server.use(
+    http.get(url('/api/v1/operations/transfers'), () => {
+      const items = pages[Math.min(call, pages.length - 1)]!
+      call += 1
+      return HttpResponse.json(page(items))
+    }),
+  )
+}
+
+/** Records the reversal request (body text, or '' when none) and answers with `respond`. */
+function mockReversal(respond: () => Response) {
+  const bodies: string[] = []
+  server.use(
+    http.post(url('/api/v1/operations/transfers/t1/reversal'), async ({ request }) => {
+      bodies.push(await request.text())
+      return respond()
+    }),
+  )
+  return bodies
+}
+
+const render = () => renderApp([{ path: '/operaciones', element: <OperationsPage /> }], '/operaciones')
+
+async function openDialog() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Reversar' }))
+  return screen.findByRole('alertdialog')
+}
+
+describe('OperationsPage', () => {
+  it('shows the Reversar button only on reversible rows, and "—" without customer', async () => {
+    mockList([open, rejected])
+    render()
+    expect(await screen.findByText('Transferencias de las últimas 24 horas')).toBeInTheDocument()
+    expect(await screen.findAllByTestId('operation-row')).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Reversar' })).toHaveLength(1)
+    expect(screen.getByText('cliente1')).toBeInTheDocument()
+    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('No podés transferir a la misma cuenta.')).toBeInTheDocument()
+  })
+
+  it('shows the empty message', async () => {
+    mockList([])
+    render()
+    expect(await screen.findByText('No hay transferencias en las últimas 24 horas.')).toBeInTheDocument()
+  })
+
+  it('"Volver" sends nothing', async () => {
+    mockList([open])
+    const bodies = mockReversal(() => HttpResponse.json(reversed))
+    render()
+    await openDialog()
+    await userEvent.click(screen.getByRole('button', { name: 'Volver' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(bodies).toEqual([])
+  })
+
+  it('reverses, sends the reason, toasts and refreshes the list', async () => {
+    mockList([open], [reversed])
+    const bodies = mockReversal(() => HttpResponse.json(reversed))
+    render()
+    await openDialog()
+    await userEvent.type(screen.getByLabelText('Motivo (opcional)'), 'Error del cliente')
+    expect(screen.getByText('17/140')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
+    expect(await screen.findByText('Transferencia reversada.')).toBeInTheDocument()
+    expect(JSON.parse(bodies[0]!)).toEqual({ reason: 'Error del cliente' })
+    expect(await screen.findByText(/Reversada el/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reversar' })).not.toBeInTheDocument()
+  })
+
+  it('omits the body when no reason is typed', async () => {
+    mockList([open], [reversed])
+    const bodies = mockReversal(() => HttpResponse.json(reversed))
+    render()
+    await openDialog()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
+    await screen.findByText('Transferencia reversada.')
+    expect(bodies).toEqual([''])
+  })
+
+  it('on 409 warns and refreshes the list', async () => {
+    mockList([open], [reversed])
+    mockReversal(() => problem(409, 'TRANSFER_ALREADY_REVERSED'))
+    render()
+    await openDialog()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
+    expect(await screen.findByText('Esta transferencia ya estaba reversada.')).toBeInTheDocument()
+    expect(await screen.findByText(/Reversada el/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['REVERSAL_INSUFFICIENT_FUNDS', 'La cuenta de destino no tiene saldo para devolver el dinero.'],
+    ['REVERSAL_WINDOW_EXPIRED', 'Pasaron más de 24 horas desde que se completó.'],
+  ])('on 422 %s shows the message inside the dialog', async (code, message) => {
+    mockList([open])
+    mockReversal(() => problem(422, code))
+    render()
+    const dialog = await openDialog()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(dialog).toBeInTheDocument()
+    expect(screen.getByText(/test-correlation-id/)).toBeInTheDocument()
+  })
+})
