@@ -164,7 +164,9 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
-      description: Resource not found (also returned for resources owned by another customer)
+      description: >-
+        The account does not exist or belongs to another customer. Both cases return the same
+        body with code ACCOUNT_NOT_FOUND, so a customer cannot learn which accounts exist.
       headers:
         X-Correlation-Id:
           $ref: '#/components/headers/CorrelationId'
