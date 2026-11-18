@@ -233,6 +233,30 @@ Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia 
 - **Un conjunto de evaluación del prompt** (reclamos etiquetados a mano) para medir la precisión del modelo y de las reglas al cambiar el prompt o el modelo.
 - **Límite de intentos (rate limit) en el endpoint**, porque cada llamada al LLM tiene costo.
 
+## Observabilidad (RA4)
+
+### Correlación de punta a punta
+Cada pedido del navegador lleva un `X-Correlation-Id` (UUID) generado por el frontend. El BFF lo valida y lo propaga, y el backend lo guarda en el MDC: aparece en **cada línea de log**, en la **auditoría** (`correlation_id`) y en el **cuerpo de cada error** (`correlationId`). El frontend lo muestra como «Código de seguimiento». Con ese código, soporte encuentra el pedido completo en los logs del BFF y del backend y en `audit.tbq_audit_log`.
+
+### Logs estructurados
+- Backend en `prod`: una línea JSON por evento (formato ECS), con el `correlationId`. En `local` los logs son texto legible.
+- BFF: JSON (Pino), con `authorization`, `cookie` y `set-cookie` censurados.
+- Nunca se loguean contraseñas, tokens, números de cuenta completos ni el texto de un reclamo.
+
+### Salud y métricas
+Actuator vive en un **puerto de gestión separado** (`MANAGEMENT_PORT`, 8081 en local), nunca en el puerto de la API ni a través del BFF.
+
+```bash
+curl -s localhost:8081/actuator/health                       # {"status":"UP",...}
+curl -s localhost:8081/actuator/prometheus | grep '^banking_'
+```
+
+| Métrica | Qué mide |
+|---|---|
+| `banking_transfers_total{status,reason}` | Transferencias por estado (`COMPLETADA`, `RECHAZADA`, `REVERSADA`) y motivo de rechazo. Se cuentan después del commit; un reintento idempotente no suma |
+| `banking_transfers_duration_seconds{quantile}` | Latencia de la transferencia (p50, p95, p99) |
+| `banking_claims_classified_total{source}` | Reclamos clasificados por fuente (`LLM`, `SIMULATED`, `RULES`): muestra cuánto se usa el respaldo |
+
 ## Datos de prueba para probar en local (ficticios)
 Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.
 
