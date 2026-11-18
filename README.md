@@ -1,5 +1,7 @@
 # Transferencias · Banco Prueba S.A.
 
+![CI](https://github.com/gerardo-lopez-dev/transferencias-banco-prueba/actions/workflows/ci.yml/badge.svg)
+
 Módulo web de transferencias para la banca digital de Banco Prueba S.A.
 
 | Componente | Tecnología | Carpeta |
@@ -11,6 +13,23 @@ Módulo web de transferencias para la banca digital de Banco Prueba S.A.
 | Contratos | OpenAPI 3.1 (API first) | `api/` |
 
 > 🚧 En construcción: el README completo (decisiones, supuestos, pendientes y declaración de uso de IA) se completa al final.
+
+## Integración continua (RA5)
+El pipeline `.github/workflows/ci.yml` corre en cada push y pull request a `main` (y en las ramas `feat/**`). Cinco jobs en paralelo:
+
+| Job | Qué hace |
+|---|---|
+| `backend` | `./mvnw verify` con Java 21: compila y corre todas las pruebas, incluidas las de integración contra SQL Server real (Testcontainers). Si falla, sube los reportes de Surefire/Failsafe. |
+| `bff` | Node 24: `npm ci`, `typecheck`, pruebas y `build`. |
+| `frontend` | Node 24: `npm ci`, `lint`, `typecheck`, pruebas y `build`. |
+| `sast` | **Semgrep** (CLI en su imagen oficial, sin cuenta ni token) con las reglas `p/java`, `p/typescript` y `p/secrets`. Falla ante cualquier hallazgo de severidad `ERROR`. |
+| `dependencies` | **Trivy** sobre `backend/pom.xml` y los dos `package-lock.json`. Falla ante vulnerabilidades `CRITICAL` que ya tengan arreglo; además guarda el reporte `HIGH` y `CRITICAL` como artefacto `trivy-report`. |
+
+**Por qué no CodeQL:** el repositorio es privado y CodeQL (code scanning) en repos privados requiere GitHub Advanced Security, que es de pago. Semgrep CLI y Trivy son gratuitos y corren en el propio runner.
+
+**Dependabot** (`.github/dependabot.yml`) abre cada semana PR de actualización para Maven (`/backend`), npm (`/bff` y `/frontend`) y las GitHub Actions, con un máximo de 5 PR abiertos por ecosistema.
+
+**Dónde ver los resultados:** pestaña *Actions* del repositorio (cada job muestra su log) y, al final de cada corrida, la sección *Artifacts* (`trivy-report`, `backend-test-reports` si hubo fallas). La insignia de arriba requiere sesión en GitHub porque el repositorio es privado.
 
 ## Arquitectura
 El backend usa **arquitectura hexagonal** (puertos y adaptadores, Alistair Cockburn). La organización en carpetas sigue el libro **Davi Vieira, *Designing Hexagonal Architecture with Java* (2.ª ed., Packt, 2023)**: cada módulo se divide en tres hexágonos, `domain`, `application` y `framework`.
