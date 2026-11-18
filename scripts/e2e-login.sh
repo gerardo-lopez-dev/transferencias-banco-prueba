@@ -150,8 +150,9 @@ check "A1. cliente1 GET /api/v1/accounts returns 200" 200 "$code"
 check "A1. exactly 2 accounts" 2 "$(grep -o '"maskedNumber"' <<<"$body" | wc -l | tr -d '[:space:]')"
 contains "A1. masked number ****1234" '"maskedNumber":"****1234"' "$body"
 contains "A1. masked number ****5678" '"maskedNumber":"****5678"' "$body"
-contains "A1. PYG balance is text 15000000" '"balance":"15000000"' "$body"
-contains "A1. USD balance is text 2500.00" '"balance":"2500.00"' "$body"
+# Balances change with each run's transfers, so check the format, not the value: PYG without decimals, USD with 2.
+if grep -qE '"currency":"PYG","balance":"[0-9]+"' <<<"$body"; then pass "A1. PYG balance is text without decimals"; else fail "A1. PYG balance is text without decimals"; fi
+if grep -qE '"currency":"USD","balance":"[0-9]+\.[0-9]{2}"' <<<"$body"; then pass "A1. USD balance is text with 2 decimals"; else fail "A1. USD balance is text with 2 decimals"; fi
 for full in 1000001234 1000005678; do
 	if grep -qF -- "$full" <<<"$body"; then fail "A1. body must not expose the full account number $full"; else pass "A1. body has no full account number $full"; fi
 done
@@ -227,6 +228,46 @@ code="$(post_transfer - "$transfer_amount")"
 check "T5. missing Idempotency-Key returns 400" 400 "$code"
 contains "T5. problem code IDEMPOTENCY_KEY_MISSING" IDEMPOTENCY_KEY_MISSING "$(cat "$tmp/body")"
 
+# 4e. Reversal: the customer lists the transfer, the operator reverses it, balances come back, a second try is a 409.
+echo "== Reversal"
+rev_amount=250000
+rev_before="$(balance_of "$own_id")"
+code="$(post_transfer "$(cat /proc/sys/kernel/random/uuid)" "$rev_amount")"
+check "R1. transfer to reverse returns 201" 201 "$code"
+rev_id="$(grep -o '"id":"[^"]*"' "$tmp/body" | head -n1 | cut -d'"' -f4)"
+check "R1. balance debited" "$((rev_before - rev_amount))" "$(balance_of "$own_id")"
+
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/transfers?page=0&size=10")"
+check "R2. GET /api/v1/transfers returns 200" 200 "$code"
+check "R2. the new transfer is listed first" "$rev_id" "$(grep -o '"id":"[^"]*"' "$tmp/body" | head -n1 | cut -d'"' -f4)"
+
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_o" "$bff/api/v1/operations/transfers?page=0&size=50")"
+check "R3. operador1 GET /api/v1/operations/transfers returns 200" 200 "$code"
+op_item="$(grep -o "{[^{}]*\"id\":\"$rev_id\"[^{}]*}" "$tmp/body" || true)"
+contains "R3. the operator list has the transfer" "$rev_id" "$op_item"
+contains "R3. the transfer is reversible" '"reversible":true' "$op_item"
+contains "R3. the list shows the customer username" '"customerUsername":"cliente1"' "$op_item"
+
+rev_url="$bff/api/v1/operations/transfers/$rev_id/reversal"
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" -H 'Content-Type: application/json' -d '{}' "$rev_url")"
+check "R4. cliente1 cannot reverse (403)" 403 "$code"
+check "R4. balance unchanged after the denied reversal" "$((rev_before - rev_amount))" "$(balance_of "$own_id")"
+
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_o" -H 'Content-Type: application/json' -d '{"reason":"e2e reversal"}' "$rev_url")"
+check "R5. operador1 POST reversal returns 200" 200 "$code"
+contains "R5. status REVERSADA" '"status":"REVERSADA"' "$(cat "$tmp/body")"
+contains "R5. reversedBy operador1" '"reversedBy":"operador1"' "$(cat "$tmp/body")"
+check "R5. source balance is back to the value before the transfer" "$rev_before" "$(balance_of "$own_id")"
+
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_o" -H 'Content-Type: application/json' -d '{}' "$rev_url")"
+check "R6. second reversal returns 409" 409 "$code"
+contains "R6. problem code TRANSFER_ALREADY_REVERSED" TRANSFER_ALREADY_REVERSED "$(cat "$tmp/body")"
+check "R6. balance unchanged after the second reversal" "$rev_before" "$(balance_of "$own_id")"
+
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" "$bff/api/v1/transfers/$rev_id")"
+check "R7. customer GET transfer returns 200" 200 "$code"
+contains "R7. customer sees REVERSADA" '"status":"REVERSADA"' "$(cat "$tmp/body")"
+
 # 5. Logout
 code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$jar_c" -c "$jar_c" "$bff/bff/session")"
 check "5. DELETE /bff/session returns 204" 204 "$code"
@@ -250,6 +291,8 @@ n="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE action='ACCOUNT_ACCESS_
 if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "A3. audit has ACCOUNT_ACCESS_DENIED for cliente1 on account:$foreign_id ($n)"; else fail "A3. audit missing ACCOUNT_ACCESS_DENIED for cliente1 (got '$n')"; fi
 n="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE action='TRANSFER_COMPLETED' AND actor='cliente1' AND resource='transfer:$first_id'" | tr -d '[:space:]')"
 if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "T6. audit has TRANSFER_COMPLETED for transfer:$first_id ($n)"; else fail "T6. audit missing TRANSFER_COMPLETED for transfer:$first_id (got '$n')"; fi
+n="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE action='TRANSFER_REVERSED' AND actor='operador1' AND resource='transfer:$rev_id'" | tr -d '[:space:]')"
+if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then pass "R8. audit has TRANSFER_REVERSED for transfer:$rev_id ($n)"; else fail "R8. audit missing TRANSFER_REVERSED for transfer:$rev_id (got '$n')"; fi
 leaks="$(sql "SELECT COUNT(*) FROM audit.tbq_audit_log WHERE CONCAT(actor,'|',role,'|',action,'|',resource,'|',result,'|',ip,'|',correlation_id,'|',detail) LIKE '%Cliente1!2026%'" | tr -d '[:space:]')"
 check "6. no audit row contains the password" 0 "$leaks"
 
