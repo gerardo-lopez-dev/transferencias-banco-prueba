@@ -24,6 +24,11 @@ banking:
       - authentication
     # Fictitious seed data runs everywhere except prod (ADR-017).
     seed-enabled: true
+  jwt:
+    # base64, >= 32 bytes (openssl rand -base64 48). No default: empty fails the startup (JwtProperties).
+    secret: ${JWT_SECRET:}
+    # Access token lifetime: > 0 and at most PT15M.
+    ttl: ${JWT_TTL:PT15M}
 
 server:
   # Finishes in-flight requests before shutting down (factor 7). Each profile defines the port.

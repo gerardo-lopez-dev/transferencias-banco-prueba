@@ -5,13 +5,16 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Minimal security chains. JWT validation and role rules arrive with task 4.1.
+ * Security chains: stateless Bearer JWT (HS256) validation; role rules arrive with HU-02.3.
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
@@ -30,12 +33,17 @@ public class SecurityConfig {
 
 	@Bean
 	@Order(2)
-	SecurityFilterChain apiFilterChain(HttpSecurity http, ProblemSecurityHandlers problemHandlers) {
+	SecurityFilterChain apiFilterChain(HttpSecurity http, ProblemSecurityHandlers problemHandlers,
+			Converter<Jwt, AbstractAuthenticationToken> jwtAuthenticationConverter) {
 		http.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/actuator/health/**").permitAll()
 				.anyRequest().authenticated())
 			.httpBasic(AbstractHttpConfigurer::disable)
 			.formLogin(AbstractHttpConfigurer::disable)
+			.oauth2ResourceServer(oauth -> oauth
+				.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
+				.authenticationEntryPoint(problemHandlers)
+				.accessDeniedHandler(problemHandlers))
 			.exceptionHandling(e -> e.authenticationEntryPoint(problemHandlers).accessDeniedHandler(problemHandlers))
 			// Bearer API without cookies: CSRF does not apply.
 			.csrf(AbstractHttpConfigurer::disable)
