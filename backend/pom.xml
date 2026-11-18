@@ -18,6 +18,7 @@
 		<archunit.version>1.5.1</archunit.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
 		<springdoc.version>3.2.0</springdoc.version>
+		<anthropic.version>2.75.0</anthropic.version>
 		<swagger-request-validator.version>3.0.0</swagger-request-validator.version>
 	</properties>
 	<dependencies>
@@ -53,6 +54,11 @@
 			<groupId>org.bouncycastle</groupId>
 			<artifactId>bcprov-jdk18on</artifactId>
 			<version>${bouncycastle.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.anthropic</groupId>
+			<artifactId>anthropic-java</artifactId>
+			<version>${anthropic.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.flywaydb</groupId>
@@ -123,6 +129,12 @@
 			<groupId>com.atlassian.oai</groupId>
 			<artifactId>swagger-request-validator-mockmvc</artifactId>
 			<version>${swagger-request-validator.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.squareup.okhttp3</groupId>
+			<artifactId>mockwebserver</artifactId>
+			<version>4.12.0</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
