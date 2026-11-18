@@ -1,6 +1,6 @@
 import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance } from 'fastify';
-import type { Config } from './config.js';
+import type { Config } from './config/env.js';
 import correlation, { resolveCorrelationId } from './plugins/correlation.js';
 import apiProxy from './plugins/apiProxy.js';
 import csrf from './plugins/csrf.js';

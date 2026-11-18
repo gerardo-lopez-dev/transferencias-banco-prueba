@@ -11,7 +11,8 @@
     "start": "node dist/server.js",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:api": "openapi-typescript ../api/openapi.yaml -o src/clients/generated/banking-api.d.ts && node scripts/gen-api-header.mjs src/clients/generated/banking-api.d.ts"
   },
   "dependencies": {
     "@fastify/helmet": "^13.2.0",
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "openapi-typescript": "^7.13.0",
     "tsx": "^4.23.15",
     "typescript": "5.9",
     "vitest": "^5.1.0"

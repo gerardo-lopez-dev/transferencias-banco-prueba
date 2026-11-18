@@ -1,6 +1,6 @@
 import httpProxy from '@fastify/http-proxy';
 import fp from 'fastify-plugin';
-import type { Config } from '../config.js';
+import type { Config } from '../config/env.js';
 import { CORRELATION_HEADER } from './correlation.js';
 
 /**

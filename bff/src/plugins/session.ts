@@ -1,6 +1,6 @@
 import secureSession from '@fastify/secure-session';
 import fp from 'fastify-plugin';
-import type { Config } from '../config.js';
+import type { Config } from '../config/env.js';
 
 export default fp<{ config: Config }>(async (app, { config }) => {
   await app.register(secureSession, {

@@ -1,5 +1,5 @@
 import fp from 'fastify-plugin';
-import { sendProblem } from '../problem.js';
+import { sendProblem } from '../shared/problem.js';
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
