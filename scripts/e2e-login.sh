@@ -13,20 +13,22 @@ clean=false
 
 # Supports both Compose v2 ("docker compose") and the standalone v1 binary ("docker-compose").
 if docker compose version >/dev/null 2>&1; then
-	compose=(docker compose)
+	compose=(docker compose --env-file backend/.env)
 elif command -v docker-compose >/dev/null 2>&1; then
-	compose=(docker-compose)
+	compose=(docker-compose --env-file backend/.env)
 else
 	echo "Docker Compose not found." >&2
 	exit 1
 fi
 
-[[ -f .env ]] || { echo "Missing .env (copy .env.example)." >&2; exit 1; }
+for f in backend/.env bff/.env; do
+	[[ -f "$f" ]] || { echo "Missing $f: run ./scripts/init-env.sh or copy the emailed file (.env.backend / .env.bff) to $f." >&2; exit 1; }
+done
 
-# .env is not sourced: values like DB_URL contain ';', which bash would treat as command separators.
-env_value() { grep -E "^$1=" .env | head -n1 | cut -d= -f2-; }
-bff_port="$(env_value BFF_PORT)"
-api_port="$(env_value SERVER_PORT)"
+# .env files are not sourced: values like DB_URL contain ';', which bash would treat as command separators.
+env_value() { grep -E "^$2=" "$1" | head -n1 | cut -d= -f2-; } # env_value <file> <name>
+bff_port="$(env_value bff/.env BFF_PORT)"
+api_port="$(env_value backend/.env SERVER_PORT)"
 bff_port="${bff_port:-3000}"
 api_port="${api_port:-8080}"
 bff="http://localhost:${bff_port}"
@@ -96,7 +98,7 @@ echo "== Building backend and BFF"
 echo "== Starting backend and BFF (logs in $logs)"
 (cd backend && exec env SPRING_PROFILES_ACTIVE=local java -jar target/banking-0.0.1-SNAPSHOT.jar >"$logs/backend.log" 2>&1) &
 backend_pid=$!
-(cd bff && exec node --env-file=../.env dist/server.js >"$logs/bff.log" 2>&1) &
+(cd bff && exec node --env-file=.env dist/server.js >"$logs/bff.log" 2>&1) &
 bff_pid=$!
 
 wait_http "$api/actuator/health" 180 "Backend" "$logs/backend.log"

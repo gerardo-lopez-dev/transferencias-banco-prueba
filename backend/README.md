@@ -26,16 +26,16 @@ Todo valor que cambia entre entornos se lee de una **variable de entorno**. En `
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | Perfil: `local` (desarrollo) o `prod` | `local` |
 | `SERVER_PORT` | Puerto HTTP | `8080` |
-| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Conexión a SQL Server | ver `../.env.example` |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Conexión a SQL Server | ver `.env.example` |
 | `JWT_SECRET` | Clave de firma del JWT: base64, de **al menos 32 bytes** | `openssl rand -base64 48` |
 | `JWT_TTL` *(opcional)* | Duración del token; como máximo `PT15M` | `PT15M` |
 
-El perfil `local` lee `../.env` automáticamente.
+El perfil `local` lee `backend/.env` automáticamente (se arranque desde `app/` o desde `app/backend/`). Se crea desde `.env.example` con `../scripts/init-env.sh` o copiando el `.env.backend` recibido por correo. `.env` nunca se commitea.
 
 ## Levantar
 ```bash
 cd ..                     # carpeta app/
-cp .env.example .env      # completar las variables
+./scripts/init-env.sh     # crea backend/.env (y los de bff y frontend); no pisa los existentes
 ./run-local.sh            # SQL Server (docker compose) + creación de la base + backend con perfil local
 ```
 - API: `http://localhost:8080`

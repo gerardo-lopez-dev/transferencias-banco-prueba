@@ -31,3 +31,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Environment files (secrets stay out of git)
+.env
+.env.*
+!.env.example
