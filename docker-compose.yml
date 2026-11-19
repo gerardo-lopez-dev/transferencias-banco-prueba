@@ -81,6 +81,8 @@ services:
       FRONTEND_DIST: /app/public
       # Local HTTP only: a Secure cookie would not be sent over http://localhost. Never false in a real deployment.
       BFF_COOKIE_SECURE: "false"
+      BFF_LOGIN_RATE_LIMIT_PER_MINUTE: "10"
+      BFF_API_RATE_LIMIT_PER_MINUTE: "60"
     depends_on:
       backend:
         condition: service_healthy
