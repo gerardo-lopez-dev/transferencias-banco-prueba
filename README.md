@@ -261,7 +261,7 @@ Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia 
 - Solo se reversa una transferencia `COMPLETADA`, dentro de las **24 horas desde que quedó completada** (si no, `422 REVERSAL_WINDOW_EXPIRED`; una rechazada o pendiente, `422 TRANSFER_NOT_REVERSIBLE`).
 - La reversa se hace con **contra-asientos**: se debita el destino y se acredita el origen. **Nunca se borra ni se modifica un movimiento** (ADR-033).
 - Una transferencia **ya reversada** responde `409 TRANSFER_ALREADY_REVERSED` y no mueve dinero (repetir la reversa es seguro).
-- Si la cuenta de destino **no tiene saldo** para devolver el dinero: `422 REVERSAL_INSUFFICIENT_FUNDS` y no cambia nada.
+- Si la cuenta de destino **no tiene saldo** para devolver el dinero: `422 REVERSAL_INSUFFICIENT_FUNDS`, no cambia nada y el rechazo queda en la auditoría (`REVERSAL_REJECTED`).
 - **El límite diario se devuelve:** una transferencia reversada deja de contar para el límite del cliente.
 - Un cliente que intenta reversar recibe `403`. La reversa queda en la auditoría (`TRANSFER_REVERSED`).
 
@@ -391,7 +391,7 @@ cd frontend && npm test         # 130 pruebas
 Las **pruebas mínimas del enunciado** están en la tabla [Cómo cumple el enunciado](#cómo-cumple-el-enunciado): saldo insuficiente, idempotencia, concurrencia, reversa, acceso a cuenta ajena, enmascaramiento antes del LLM y pruebas del frontend. Las de integración nunca usan H2: corren contra SQL Server 2022 en Docker.
 
 ## Supuestos
-El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo; mientras no haya respuesta, rigen estos supuestos (y cambiarlos es configuración o una regla acotada, no un rediseño):
+El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo y **el evaluador confirmó los supuestos 1 a 7 (19/11/2026)**; el 8, el 9 y el 10 son decisiones propias:
 
 | # | Supuesto | Por qué |
 |---|---|---|
