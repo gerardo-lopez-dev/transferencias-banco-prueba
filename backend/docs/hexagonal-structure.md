@@ -19,7 +19,7 @@ py.bancoprueba.banking
 │   ├── application/         ② Application hexagon
 │   └── framework/           ③ Framework hexagon
 ├── audit/                   ← módulo de negocio (misma estructura)
-├── accounts/ …              ← próximos módulos (misma estructura)
+├── accounts/, transfers/, notifications/, claims/  ← módulos de negocio (misma estructura)
 └── shared/framework/        ← piezas técnicas transversales
 ```
 
