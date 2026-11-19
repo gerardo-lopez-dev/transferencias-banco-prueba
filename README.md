@@ -423,6 +423,7 @@ Con más tiempo:
 - **Broker real** (Kafka o RabbitMQ) como otro adaptador del outbox, sin tocar los casos de uso.
 - **LLM:** un conjunto de evaluación para medir y ajustar el prompt del asistente de reclamos, y probarlo con una clave real.
 - **STRIDE (RA7):** documentar el modelo de amenazas del flujo de transferencia.
+- **Moneda cruzada (RA1):** una tabla `tbq_exchange_rates` (par de monedas, compra, venta y vigencia) detrás de un puerto `ExchangeRateOutputPort`. La transferencia guarda el tipo aplicado y los dos montos: el debitado en la moneda de origen y el acreditado en la de destino. Se usa la tasa de venta cuando el cliente compra la moneda de destino y la de compra cuando la vende. El monto convertido se redondea a la escala de la moneda de destino con `RoundingMode.HALF_EVEN`, documentado en un ADR. El límite diario se sigue midiendo en la moneda de origen, y la reversa devuelve exactamente lo debitado con el tipo original, sin recotizar. Hoy, una transferencia entre monedas distintas se rechaza con `CURRENCY_MISMATCH` (RF4).
 - **Frontend:** dividir el bundle (hoy ~800 kB) con carga diferida por ruta, y correr `responsive-check.sh` en el CI (necesita el stack completo levantado en el pipeline).
 
 ## Cómo se trabajó
