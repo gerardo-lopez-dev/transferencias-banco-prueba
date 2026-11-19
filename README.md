@@ -37,7 +37,7 @@ cd transferencias-banco-prueba
 ./scripts/init-env.sh                                  # crea los tres .env (backend, bff, frontend)
 docker compose --env-file backend/.env up --build      # levanta SQL Server + API + BFF con el frontend
 ```
-Cuando terminen de arrancar, abrir **http://localhost:3000** y entrar con `cliente1` / `Cliente1!2026` (cliente) u `operador1` / `Operador1!2026` (operador). El resto de los usuarios está en [Datos de prueba](#datos-de-prueba-para-probar-en-local-ficticios). Sin clave del LLM, el asistente de reclamos funciona en **modo simulado**.
+Cuando terminen de arrancar, abrir **http://localhost:3000** y entrar con `cliente1` / `Cliente1!2026` (cliente) u `operador1` / `Operador1!2026` (operador). El resto de los usuarios está en [Datos de prueba](#datos-de-prueba-para-probar-en-local-ficticios). Sin clave del LLM, el asistente de reclamos funciona en **modo simulado**. La interfaz se adapta a celular: debajo de 768 px el menú pasa a un botón ☰ y los listados se ven como tarjetas.
 
 **3. Apagar:** `Ctrl+C` y `docker compose --env-file backend/.env down` (con `-v` borra también la base).
 
@@ -47,6 +47,7 @@ Cuando terminen de arrancar, abrir **http://localhost:3000** y entrar con `clien
 | `init-env.sh` | Crea `backend/.env`, `bff/.env` y `frontend/.env` a partir de cada `.env.example`, con claves aleatorias. Nunca pisa un `.env` existente ni muestra secretos. Si los `.env` llegaron por correo, basta con copiarlos en su lugar | Una sola vez, después de clonar |
 | `e2e-login.sh` | Prueba de punta a punta contra el sistema real: levanta SQL Server, API y BFF, recorre login, cuentas, movimientos, transferencias (completada, repetida con la misma clave, saldo insuficiente), reversa del operador, avisos, reclamos y auditoría, y termina con exit 0 si todo pasa. Con `--clean` borra la base al salir | Con el compose **apagado** (lo levanta él) |
 | `ra6-concurrency.sh` | Evidencia de RA6: lanza N transferencias simultáneas desde la misma cuenta y verifica que el saldo final sea exacto y nunca negativo. Guarda el resultado en `docs/evidencia/`. Ejemplo: `./scripts/ra6-concurrency.sh 400000 50` | Con el compose **levantado** (no arranca nada) |
+| `responsive-check.sh` | Abre cada pantalla en un **Chrome real sin ventana** a 375 px (celular) y 768 px (tablet), como `cliente1` y `operador1`, y falla si la página se desplaza de costado, si una tabla esconde contenido detrás de un scroll lateral o si «Reversar» queda fuera de la vista. Guarda una captura por pantalla en `docs/evidencia/responsive/` (no se versiona). Necesita Node 24 y Chrome o Chromium (`CHROME_BIN` para indicar la ruta) | Con el compose **levantado** (no arranca nada) |
 
 El detalle de cada paso está en [Levantar todo con Docker](#levantar-todo-con-docker-un-comando) y, para desarrollar sin Docker, en [Levantar en local](#levantar-en-local-desarrollo-3-terminales).
 
@@ -416,7 +417,7 @@ Con más tiempo:
 - **Broker real** (Kafka o RabbitMQ) como otro adaptador del outbox, sin tocar los casos de uso.
 - **LLM:** un conjunto de evaluación para medir y ajustar el prompt del asistente de reclamos, y probarlo con una clave real.
 - **STRIDE (RA7):** documentar el modelo de amenazas del flujo de transferencia.
-- **Frontend:** dividir el bundle (hoy ~550 kB) con carga diferida por ruta.
+- **Frontend:** dividir el bundle (hoy ~800 kB) con carga diferida por ruta, y correr `responsive-check.sh` en el CI (necesita el stack completo levantado en el pipeline).
 
 ## Cómo se trabajó
 Este repositorio es el **único que se entrega**, pero el trabajo se organizó desde un **repositorio padre aparte** (privado, **no incluido en esta entrega**), que tiene este repositorio como submódulo `app/`. El repo padre contiene el material de planificación:
