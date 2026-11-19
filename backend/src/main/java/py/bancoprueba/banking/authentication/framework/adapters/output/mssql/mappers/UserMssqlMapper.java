@@ -1,5 +1,7 @@
 package py.bancoprueba.banking.authentication.framework.adapters.output.mssql.mappers;
 
+import java.time.ZoneOffset;
+
 import py.bancoprueba.banking.authentication.domain.entity.User;
 import py.bancoprueba.banking.authentication.domain.vo.Role;
 import py.bancoprueba.banking.authentication.framework.adapters.output.mssql.data.UserData;
@@ -12,7 +14,8 @@ public final class UserMssqlMapper {
 
 	public static User toDomain(UserData data) {
 		return new User(data.getId(), data.getUsername(), data.getPasswordHash(), Role.valueOf(data.getRole()),
-				data.getCustomerId(), data.isActive());
+				data.getCustomerId(), data.isActive(), data.getFailedLogins(),
+				data.getLockedUntil() == null ? null : data.getLockedUntil().toInstant(ZoneOffset.UTC));
 	}
 
 }
