@@ -31,6 +31,19 @@ describe('messageFor', () => {
   })
 })
 
+describe('rate limiting', () => {
+  const rateLimited = new ApiError({ status: 429, code: 'RATE_LIMITED', detail: 'x' })
+
+  it('maps RATE_LIMITED to the wait message', () => {
+    expect(messageFor(rateLimited)).toBe('Demasiados intentos. Esperá un momento y volvé a probar.')
+  })
+
+  it('is not an uncertain outcome: the request never reached the bank', () => {
+    expect(isUncertainOutcome(rateLimited)).toBe(false)
+    expect(transferErrorMessage(rateLimited)).toBe('Demasiados intentos. Esperá un momento y volvé a probar.')
+  })
+})
+
 describe('transfer errors', () => {
   it.each([
     ['INSUFFICIENT_FUNDS', 'Saldo insuficiente.'],

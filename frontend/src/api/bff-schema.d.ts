@@ -53,6 +53,7 @@ export interface components {
              * @example NO_SESSION
              * @example UPSTREAM_UNAVAILABLE
              * @example UNSUPPORTED_MEDIA_TYPE
+             * @example RATE_LIMITED
              */
             code: string;
             correlationId: string;
@@ -76,6 +77,21 @@ export interface components {
         /** @description Content-Type is not application/json (code `UNSUPPORTED_MEDIA_TYPE`, CSRF protection) */
         UnsupportedMediaType: {
             headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description Too many requests (code `RATE_LIMITED`). Login is limited per connection IP (10 per minute by default).
+         *     Mutations (POST, PUT, PATCH, DELETE) forwarded to `/api/v1/*` are limited per session user (60 per minute
+         *     by default) and can answer the same 429; reads (GET) are not counted. The request never reaches the API.
+         */
+        RateLimited: {
+            headers: {
+                /** @description Seconds to wait before trying again. */
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {
@@ -163,6 +179,7 @@ export interface operations {
                 };
             };
             415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["RateLimited"];
             503: components["responses"]["UpstreamUnavailable"];
         };
     };

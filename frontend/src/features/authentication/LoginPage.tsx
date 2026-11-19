@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { ApiError } from '../../api/client'
 import { messageFor } from '../../shared/errors'
 import { homePathFor } from './roles'
 import { useLogin } from './useLogin'
@@ -59,7 +60,14 @@ export function LoginPage() {
             <FieldGroup>
               {login.isError && (
                 <Alert variant="destructive">
-                  <AlertDescription>{messageFor(login.error)}</AlertDescription>
+                  <AlertDescription>
+                    <p>{messageFor(login.error)}</p>
+                    {login.error instanceof ApiError && login.error.code === 'INVALID_CREDENTIALS' && (
+                      <p className="text-xs">
+                        Si fallaste varias veces, esperá unos minutos antes de volver a intentar.
+                      </p>
+                    )}
+                  </AlertDescription>
                 </Alert>
               )}
               <Field data-invalid={errors.username ? true : undefined}>
