@@ -111,6 +111,32 @@ describe('/bff/session matches api/bff.openapi.yaml', () => {
     validateAgainstContract('post', 415, 'application/problem+json', form.json());
   });
 
+  it('429 RATE_LIMITED from the login limit matches the documented problem schema and Retry-After', async () => {
+    const limited = await buildApp(
+      loadConfig({
+        BFF_PORT: '3000',
+        API_BASE_URL: 'http://127.0.0.1:1',
+        BFF_SESSION_KEY: 'e'.repeat(64),
+        BFF_COOKIE_SECURE: 'false',
+        BFF_LOGIN_RATE_LIMIT_PER_MINUTE: '1',
+      }),
+      { logger: false, bankingApi: { async login() { return { kind: 'invalid-credentials' }; } } },
+    );
+    const send = () =>
+      limited.inject({
+        method: 'POST',
+        url: '/bff/session',
+        headers: { 'content-type': 'application/json' },
+        payload: { username: 'cliente1', password: 'x' },
+      });
+    await send();
+    const res = await send();
+    expect(res.statusCode).toBe(429);
+    expect(res.headers['retry-after']).toBeDefined();
+    validateAgainstContract('post', 429, 'application/problem+json', res.json());
+    await limited.close();
+  });
+
   it('rejects a body that does not match the schema (the validator is not vacuous)', () => {
     expect(() => validateAgainstContract('get', 200, 'application/json', { username: 'x', role: 'ROOT' })).toThrow();
   });
