@@ -29,7 +29,7 @@ class ModuleMigrationsTest {
 		List<Integer> versions = jdbc.queryForList(
 				"SELECT CAST(version AS INT) FROM authentication.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank",
 				Integer.class);
-		assertThat(versions).containsExactly(1, 2);
+		assertThat(versions).containsExactly(1, 2, 3);
 	}
 
 	@Test
