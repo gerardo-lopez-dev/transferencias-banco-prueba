@@ -27,6 +27,7 @@ public final class SensitiveDataMasker {
 
 	public static final String DOCUMENT = "[DOCUMENTO]";
 
+	/** {@code name@domain.tld}: letters, digits and {@code _ . + -} before the «@», and at least one dot after it. */
 	private static final Pattern EMAIL_PATTERN = Pattern.compile("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+");
 
 	/** 13 to 19 digits, with one space or hyphen allowed between digits. */
@@ -49,10 +50,15 @@ public final class SensitiveDataMasker {
 
 	/** Amounts with a currency, dates and times: never masked. */
 	private static final List<Pattern> PROTECTED_PATTERNS = List.of(
+			// Currency before the number: «Gs. 1.500.000», «PYG 500», «USD 20,50», «$ 100».
 			Pattern.compile("(?iu)(?<![\\p{L}])(?:gs|pyg|usd)\\.?\\s*\\d+(?:[.,]\\d+)*|\\$\\s*\\d+(?:[.,]\\d+)*"),
+			// Currency after the number, in words: «1.500.000 guaraníes», «2 millones guaranies», «50 dólares».
 			Pattern.compile("(?iu)\\d+(?:[.,]\\d+)*(?:\\s+(?:mil|millones|millón|millon))?\\s*(?:guaran[ií]es|d[oó]lares)"),
+			// Date dd/mm/yyyy or dd-mm-yy: «18/11/2026», «1-2-26».
 			Pattern.compile("(?<!\\d)\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}(?!\\d)"),
+			// ISO date: «2026-11-18».
 			Pattern.compile("(?<!\\d)\\d{4}-\\d{2}-\\d{2}(?!\\d)"),
+			// Time: «14:30», «9:05:12».
 			Pattern.compile("(?<!\\d)\\d{1,2}:\\d{2}(?::\\d{2})?(?!\\d)"));
 
 	public MaskedClaimText mask(ClaimText text) {

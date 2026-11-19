@@ -18,6 +18,7 @@ import py.bancoprueba.banking.accounts.domain.vo.Money;
  */
 public record RequestFingerprint(String value) {
 
+	/** Exactly 64 lowercase hex characters: the 32 bytes of a SHA-256, as {@link HexFormat} writes them. */
 	private static final Pattern HEX_64 = Pattern.compile("^[0-9a-f]{64}$");
 
 	private static final String SEPARATOR = "|";
