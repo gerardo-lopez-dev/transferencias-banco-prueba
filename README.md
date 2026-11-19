@@ -1,7 +1,5 @@
 # Transferencias · Banco Prueba S.A.
 
-![CI](https://github.com/gerardo-lopez-dev/transferencias-banco-prueba/actions/workflows/ci.yml/badge.svg)
-
 Módulo web de transferencias para la banca digital de Banco Prueba S.A.
 
 | Componente | Tecnología | Carpeta |
