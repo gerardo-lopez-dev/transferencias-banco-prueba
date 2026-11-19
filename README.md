@@ -18,7 +18,7 @@ Módulo web de transferencias para la banca digital de Banco Prueba S.A.
 - [Cómo cumple el enunciado](#cómo-cumple-el-enunciado)
 - [Arquitectura](#arquitectura) · [Decisiones de diseño](docs/decisiones.md)
 - [Levantar en local](#levantar-en-local-desarrollo-3-terminales) · [Levantar todo con Docker](#levantar-todo-con-docker-un-comando)
-- Funcionalidades: [Iniciar sesión](#iniciar-sesión-probar-de-punta-a-punta) · [Transferir](#transferir) · [Mis transferencias](#mis-transferencias-cliente) · [Reversar](#reversar-una-transferencia-operador) · [Asistente de reclamos](#asistente-de-reclamos-ia)
+- Funcionalidades: [Iniciar sesión](#iniciar-sesión-probar-de-punta-a-punta) · [Defensa contra fuerza bruta](#defensa-contra-fuerza-bruta-y-abuso) · [Transferir](#transferir) · [Mis transferencias](#mis-transferencias-cliente) · [Reversar](#reversar-una-transferencia-operador) · [Asistente de reclamos](#asistente-de-reclamos-ia)
 - Operación: [Observabilidad (RA4)](#observabilidad-ra4) · [Outbox (RA2)](#eventos-y-outbox-ra2) · [Integración continua (RA5)](#integración-continua-ra5)
 - [Datos de prueba](#datos-de-prueba-para-probar-en-local-ficticios) · [Pruebas](#pruebas)
 - [Supuestos](#supuestos) · [Qué falta y qué haría con más tiempo](#qué-falta-y-qué-haría-con-más-tiempo) · [Cómo se trabajó](#cómo-se-trabajó) · [Declaración de uso de IA](#declaración-de-uso-de-ia)
@@ -63,7 +63,8 @@ El detalle de cada paso está en [Levantar todo con Docker](#levantar-todo-con-d
 | **RF7** Concurrencia | Bloqueo de fila en orden fijo + `CHECK (balance >= 0)` | `TransferConcurrencyTest` (**concurrencia**) |
 | **RF8** Auditoría | `audit.tbq_audit_log` inmutable: login, transferencias, reversas, accesos denegados y reclamos, sin contraseñas, tokens ni textos sensibles | pruebas de auditoría por módulo |
 | **RF9** Reclamos con IA | Enmascarado antes del LLM, validación del esquema, timeout y respaldo por reglas, clave solo por entorno, modo simulado | `ClaimControllerTest` (**enmascaramiento antes del LLM**) |
-| **Frontend** | Login, cuentas, movimientos con filtros y paginación, transferencia con confirmación y errores claros, reclamos, mis transferencias, operaciones y avisos | 130 pruebas (Vitest + Testing Library + MSW) |
+| **Frontend** | Login, cuentas, movimientos con filtros y paginación, transferencia con confirmación y errores claros, reclamos, mis transferencias, operaciones y avisos | 141 pruebas (Vitest + Testing Library + MSW) |
+| **Seguridad extra** (parte de RA3) | Espera creciente por cuenta tras 5 logins fallidos (NIST SP 800-63B-4) y rate limit en el BFF: 10 logins por minuto por IP y 60 mutaciones por minuto por usuario | `LogInInputPortTest`, `AuthThrottleTest`, `rateLimit.test.ts` |
 | **RA2** Outbox | Evento en la misma transacción, relay con reintentos, consumidor idempotente | `OutboxRelayTest`, `NotificationsConsumerTest` |
 | **RA4** Observabilidad | Logs JSON con correlación de punta a punta, salud y métricas (transferencias por estado, latencia) | `ManagementPortTest`, `TransferMetricsTest` |
 | **RA5** Integración continua | GitHub Actions: build, pruebas, SAST (Semgrep) y dependencias (Trivy) | `.github/workflows/ci.yml` |
@@ -199,6 +200,47 @@ El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guar
 ### Decisiones de diseño
 - **Movimientos con paginación por offset** (`page` + `size`, orden `occurredAt` desc e `id` desc): es simple, permite «Página X de Y» y alcanza para este volumen. Si entra un movimiento mientras el cliente pasa de página, una fila puede repetirse; se acepta. La alternativa (keyset) y el detalle están en el ADR-029 de `DECISIONES.md`.
 
+## Defensa contra fuerza bruta y abuso
+La clave de idempotencia evita **duplicados**, no **abusos**: un script con distintas claves es, para el backend, una serie de transferencias distintas. Contra el abuso hay dos capas, más lo que ya limita el dominio (el cliente sale del token, el saldo y el límite diario). Detalle y fuentes en el ADR-036.
+
+### Capa 1: espera creciente por cuenta (backend)
+| Fallos seguidos | Espera antes del próximo intento |
+|---|---|
+| 1 a 5 | ninguna |
+| 6 | 30 s |
+| 7, 8, 9… | el doble cada vez: 1 min, 2 min, 4 min… |
+| 13 o más | 1 h (tope) |
+
+- **Por cuenta, no por IP:** el contador vive en `authentication.tbq_users` (`failed_logins`, `locked_until`), así que repartir los intentos entre muchas IP no sirve. OWASP: el contador va *«associated with the account itself, rather than the source IP address»* (Authentication Cheat Sheet, «Account Lockout»).
+- **Un login correcto reinicia el contador.** Los valores son los del ejemplo de NIST: *«30 seconds up to an hour»* (SP 800-63B-4, §3.2.2). Se configuran en `banking.authentication.login-throttle`.
+- **No le dice nada al atacante:** durante la espera el login responde la misma `401 INVALID_CREDENTIALS` que una contraseña incorrecta, **aunque la contraseña sea la correcta**, y hace el mismo trabajo de Argon2. No se puede saber si el usuario existe ni si está en espera. El intento queda auditado como `LOGIN_THROTTLED`.
+- **Cómo se evita el bloqueo malicioso** (OWASP ASVS 5.0, 6.1.1): no hay bloqueo definitivo; la espera tiene un tope de 1 h, y los intentos que llegan durante la espera **no la alargan**. Lo peor que puede hacer alguien que conoce un usuario es mantenerlo en la espera máxima probando una vez por hora, y eso queda en la auditoría para el operador.
+- **Bajo concurrencia:** el contador se suma con un `UPDATE … OUTPUT` atómico en una transacción propia, así no se pierden fallos simultáneos ni se borran con el rollback del login.
+
+### Capa 2: rate limit (BFF)
+| Ruta | Límite | Se cuenta por |
+|---|---|---|
+| `POST /bff/session` (login) | 10 por minuto (`BFF_LOGIN_RATE_LIMIT_PER_MINUTE`) | IP de la conexión |
+| `POST`, `PUT`, `PATCH`, `DELETE` en `/api/*` | 60 por minuto (`BFF_API_RATE_LIMIT_PER_MINUTE`) | usuario de la sesión (sin sesión, la IP) |
+
+- Al superarlo: `429` en `application/problem+json` con `code` = `RATE_LIMITED` y la cabecera `Retry-After`. La pantalla lo explica y nunca reintenta sola.
+- **La IP sale de la conexión**, nunca de `X-Forwarded-For`: un cliente no la puede falsificar (OWASP ASVS 5.0, 15.3.4). El backend no ve la IP del navegador, por eso este límite vive en el BFF.
+- **Es generoso a propósito en el login:** las operadoras móviles hacen salir a muchos clientes por la misma IP. La defensa fuerte del login es la capa 1; el rate limit frena bots simples y, en las mutaciones, que un script llene la base de transferencias `RECHAZADA` (OWASP ASVS 5.0, 2.4.1).
+- **El navegador solo puede iniciar sesión por `POST /bff/session`:** el proxy no reenvía `/api/v1/auth/*` (404) y rechaza las rutas ambiguas (`//`, `;`, `..`, `%2f`) con 400, así que el JWT nunca llega al navegador y el límite no se esquiva.
+
+### Probarlo
+```bash
+# 11 logins en el mismo minuto: el 11.º responde 429 con Retry-After
+for i in $(seq 1 11); do curl -s -o /dev/null -w '%{http_code} ' -H 'Content-Type: application/json' \
+  -d '{"username":"nadie","password":"x"}' http://localhost:3000/bff/session; done; echo
+```
+La espera por cuenta se ve en la base después de 6 fallos de un usuario: `SELECT username, failed_logins, locked_until FROM authentication.tbq_users`. (Ojo: con un usuario semilla, la cuenta queda en espera unos segundos; un login correcto después de la espera la libera.)
+
+### Límites conocidos y qué haría con más tiempo
+- **Varias instancias del BFF:** los contadores del rate limit viven en memoria, así que cada instancia cuenta aparte. Se resuelve con el *store* de Redis del mismo plugin. La capa 1 no tiene este límite porque vive en la base.
+- **Deshabilitar la cuenta a los 100 fallos** (el techo de NIST) con un flujo de recuperación: hoy no hay recuperación de cuenta, y con el tope de 1 h llegar a 100 fallos lleva días.
+- **MFA, CAPTCHA tras varios fallos y alertas al operador** cuando aparece `LOGIN_THROTTLED` en ráfaga.
+
 ## Transferir
 
 ### Cómo hacerlo
@@ -243,7 +285,7 @@ Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia 
 
 ### Qué haría con más tiempo
 - **Vencimiento de las claves de idempotencia** (por ejemplo, purgar las de más de 24 h con un job): hoy la tabla solo crece.
-- **Límite de intentos (rate limit) en las transferencias** (RA3), también para frenar la enumeración de cuentas por `DESTINATION_NOT_FOUND`.
+- **Un límite propio para `DESTINATION_NOT_FOUND`**, más estricto que el rate limit general de 60 por minuto, para frenar la enumeración de números de cuenta.
 - **Clave que sobreviva a la pantalla:** guardar el intento pendiente (clave y pedido) para ofrecer «Reintentar» al volver, como recomienda Stripe en la misma página: *«If your application retries across […] process restarts, generate and persist a key for the operation»*. O, para cubrir también dos dispositivos, crear primero una orden de transferencia en el servidor y usar su id como clave, que es la segunda estrategia de Stripe: *«Derive the key from a user-attached object, like the ID of a shopping cart»*.
 
 ## Mis transferencias (cliente)
@@ -389,9 +431,9 @@ Movimientos de prueba (HU-04.1): `****1234` trae 35, `****5678` 7, `****4321` 22
 
 ## Pruebas
 ```bash
-cd backend && ./mvnw verify     # 656 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
-cd bff && npm test              # 56 pruebas
-cd frontend && npm test         # 130 pruebas
+cd backend && ./mvnw verify     # 701 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
+cd bff && npm test              # 78 pruebas
+cd frontend && npm test         # 141 pruebas
 ./scripts/e2e-login.sh          # 94 chequeos de punta a punta contra el sistema real
 ```
 Las **pruebas mínimas del enunciado** están en la tabla [Cómo cumple el enunciado](#cómo-cumple-el-enunciado): saldo insuficiente, idempotencia, concurrencia, reversa, acceso a cuenta ajena, enmascaramiento antes del LLM y pruebas del frontend. Las de integración nunca usan H2: corren contra SQL Server 2022 en Docker.
@@ -413,10 +455,10 @@ El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo; mie
 | 10 | La base se crea **con datos de prueba** (usuarios, cuentas y movimientos) | Solo porque es una prueba técnica; la semilla está separada y **no corre en `prod`** |
 
 ## Qué falta y qué haría con más tiempo
-**Requerimientos avanzados elegidos:** RA2 (outbox), RA4 (observabilidad), RA5 (integración continua) y RA6 (50 transferencias concurrentes). **No se hicieron** RA1 (moneda cruzada), RA3 (seguridad reforzada) ni RA7 (modelo de amenazas STRIDE).
+**Requerimientos avanzados elegidos:** RA2 (outbox), RA4 (observabilidad), RA5 (integración continua) y RA6 (50 transferencias concurrentes). **No se hicieron** RA1 (moneda cruzada) ni RA7 (modelo de amenazas STRIDE). De RA3 (seguridad reforzada) se hizo una parte: la espera por cuenta tras logins fallidos y el rate limit (ver [Defensa contra fuerza bruta y abuso](#defensa-contra-fuerza-bruta-y-abuso)); falta el refresh token.
 
 Con más tiempo:
-- **Seguridad (RA3):** rate limit en el login y en las transferencias, bloqueo temporal tras 5 intentos fallidos, refresh token con rotación. Hoy `DESTINATION_NOT_FOUND` permite averiguar si un número de cuenta existe; el rate limit lo mitiga.
+- **Seguridad (resto de RA3):** refresh token con rotación. Hoy `DESTINATION_NOT_FOUND` permite averiguar si un número de cuenta existe; el rate limit de 60 mutaciones por minuto lo mitiga, y un límite propio para ese error lo cerraría.
 - **Timeouts coordinados:** un `LOCK_TIMEOUT` en la transacción de la transferencia, menor que el timeout del BFF, para que una espera de bloqueo larga termine en un error limpio en vez de un éxito tardío (ver [`INCIDENTE.md`](INCIDENTE.md), sección 5).
 - **Retención:** borrar las claves de idempotencia de más de 24 h y los eventos del outbox ya publicados de más de N días.
 - **Paginación por cursor** en movimientos y transferencias, que no se corre cuando llegan filas nuevas.
