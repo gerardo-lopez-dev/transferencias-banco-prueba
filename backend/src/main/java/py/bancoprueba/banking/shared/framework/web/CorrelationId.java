@@ -14,6 +14,7 @@ public final class CorrelationId {
 
 	public static final String MDC_KEY = "correlationId";
 
+	/** 1 to 64 letters, digits or hyphens (a UUID fits): no spaces or CR/LF that could forge log lines or headers. */
 	private static final Pattern VALID = Pattern.compile("^[A-Za-z0-9-]{1,64}$");
 
 	private CorrelationId() {
