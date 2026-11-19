@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router'
@@ -94,6 +94,17 @@ describe('AccountDetailPage', () => {
     expect(seen[0]!.searchParams.get('size')).toBe('10')
     expect(seen[0]!.searchParams.get('page')).toBe('0')
     expect(seen[0]!.searchParams.has('from')).toBe(false)
+  })
+
+  it('card view shows amount, description and balance of each entry', async () => {
+    mockApi()
+    renderPage()
+    const cards = within(await screen.findByTestId('entry-cards')).getAllByTestId('entry-card')
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!).toHaveTextContent('− PYG 3.500.000')
+    expect(cards[0]!).toHaveTextContent('Alquiler')
+    expect(cards[0]!).toHaveTextContent('PYG 11.500.000')
+    expect(cards[1]!).toHaveTextContent('+ PYG 1.000.000')
   })
 
   it('pages with Siguiente and Anterior and disables the edges', async () => {

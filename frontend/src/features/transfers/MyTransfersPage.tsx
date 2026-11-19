@@ -36,6 +36,25 @@ function TransferRow({ transfer }: { transfer: Transfer }) {
   )
 }
 
+function TransferCard({ transfer }: { transfer: Transfer }) {
+  const note = statusNote(transfer)
+  return (
+    <li data-testid="transfer-card" className="rounded-lg border bg-card p-4">
+      <Link to={`/transferencias/${transfer.id}`} className="block space-y-2 break-words">
+        <div className="flex items-start justify-between gap-2">
+          <span className="text-lg font-semibold tabular-nums">{formatMoney(transfer.amount, transfer.currency)}</span>
+          <StatusBadge status={transfer.status} />
+        </div>
+        <p className="text-sm text-muted-foreground">{formatDateTime(transfer.createdAt)}</p>
+        <p className="font-mono text-sm">
+          {transfer.sourceMaskedNumber} → {transfer.destinationMaskedNumber}
+        </p>
+        {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      </Link>
+    </li>
+  )
+}
+
 export function MyTransfersPage() {
   const { page, setPage } = usePageParam()
   const transfers = useTransfers(page)
@@ -57,21 +76,28 @@ export function MyTransfersPage() {
     const { items, totalPages } = transfers.data
     body = (
       <>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Cuentas</TableHead>
-              <TableHead className="text-right">Monto</TableHead>
-              <TableHead>Estado</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((t) => (
-              <TransferRow key={t.id} transfer={t} />
-            ))}
-          </TableBody>
-        </Table>
+        <ul data-testid="transfer-cards" className="space-y-3 md:hidden">
+          {items.map((t) => (
+            <TransferCard key={t.id} transfer={t} />
+          ))}
+        </ul>
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Cuentas</TableHead>
+                <TableHead className="text-right">Monto</TableHead>
+                <TableHead>Estado</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((t) => (
+                <TransferRow key={t.id} transfer={t} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
         <Pagination page={transfers.data.page} totalPages={totalPages} onPage={setPage} />
       </>
     )

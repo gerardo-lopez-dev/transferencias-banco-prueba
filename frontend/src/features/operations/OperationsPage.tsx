@@ -132,6 +132,29 @@ function Row({ transfer, onReverse }: { transfer: OperatorTransfer; onReverse: (
   )
 }
 
+function OperationCard({ transfer, onReverse }: { transfer: OperatorTransfer; onReverse: () => void }) {
+  const note = statusNote(transfer)
+  return (
+    <li data-testid="operation-card" className="space-y-2 rounded-lg border bg-card p-4 break-words">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-lg font-semibold tabular-nums">{formatMoney(transfer.amount, transfer.currency)}</span>
+        <StatusBadge status={transfer.status} />
+      </div>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      <p className="text-sm text-muted-foreground">{formatDateTime(transfer.createdAt)}</p>
+      <p className="text-sm">{transfer.customerUsername ?? '—'}</p>
+      <p className="font-mono text-sm">
+        {transfer.sourceMaskedNumber} → {transfer.destinationMaskedNumber}
+      </p>
+      {transfer.reversible && (
+        <Button variant="outline" className="w-full" onClick={onReverse}>
+          Reversar
+        </Button>
+      )}
+    </li>
+  )
+}
+
 export function OperationsPage() {
   const { page, setPage } = usePageParam()
   const recent = useRecentTransfers(page)
@@ -153,23 +176,30 @@ export function OperationsPage() {
   } else {
     body = (
       <>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Origen → Destino</TableHead>
-              <TableHead className="text-right">Monto</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead className="text-right">Acción</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {recent.data.items.map((t) => (
-              <Row key={t.id} transfer={t} onReverse={() => setSelected(t)} />
-            ))}
-          </TableBody>
-        </Table>
+        <ul data-testid="operation-cards" className="space-y-3 lg:hidden">
+          {recent.data.items.map((t) => (
+            <OperationCard key={t.id} transfer={t} onReverse={() => setSelected(t)} />
+          ))}
+        </ul>
+        <div className="hidden lg:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Origen → Destino</TableHead>
+                <TableHead className="text-right">Monto</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead className="text-right">Acción</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recent.data.items.map((t) => (
+                <Row key={t.id} transfer={t} onReverse={() => setSelected(t)} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
         <Pagination page={recent.data.page} totalPages={recent.data.totalPages} onPage={setPage} />
       </>
     )
