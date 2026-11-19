@@ -232,7 +232,7 @@ describe('TransferPage', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(
-      'No pudimos confirmar la transferencia. Podés reintentar: no se va a debitar dos veces.',
+      'No pudimos confirmar la transferencia. Si reintentás desde esta pantalla, no se va a debitar dos veces. Si salís, revisá «Mis transferencias» antes de cargarla de nuevo.',
     )
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
 

@@ -81,9 +81,12 @@ export function messageForRejection(reason: string): string {
   return isKnownCode(reason) ? messageForCode(reason) : GENERIC_MESSAGE
 }
 
-/** Shown when a transfer may or may not have been applied (timeout, network failure, 502/503/504). */
+/**
+ * Shown when a transfer may or may not have been applied (timeout, network failure, 502/503/504).
+ * The key lives only in this screen: leaving it loses the key, so a new attempt could debit twice.
+ */
 export const TRANSFER_UNCERTAIN_MESSAGE =
-  'No pudimos confirmar la transferencia. Podés reintentar: no se va a debitar dos veces.'
+  'No pudimos confirmar la transferencia. Si reintentás desde esta pantalla, no se va a debitar dos veces. Si salís, revisá «Mis transferencias» antes de cargarla de nuevo.'
 
 /**
  * True when the outcome of a money mutation is unknown, so the same request (same idempotency key)
