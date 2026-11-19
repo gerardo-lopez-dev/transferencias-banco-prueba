@@ -37,11 +37,14 @@ export function normalizeAmount(input: string, currency: Currency): string | nul
     normalized = digits
   } else {
     const dotted = text.replace(',', '.')
+    // Group 1 = integer part, group 2 = 1 or 2 optional decimals ("10", "10.5", "10.50"; not "10." or "1.000,50").
     const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(dotted)
     if (!match) return null
     normalized = `${match[1]}.${(match[2] ?? '').padEnd(2, '0')}`
   }
+  // No non-zero digit means the amount is zero ("0", "0.00").
   if (!/[1-9]/.test(normalized)) return null
+  // Leading zeros go, but the one before the dot stays: "007" → "7", "00.50" → "0.50".
   return normalized.replace(/^0+(?=\d)/, '')
 }
 
