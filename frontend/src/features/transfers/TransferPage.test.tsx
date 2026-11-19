@@ -279,6 +279,22 @@ describe('TransferPage', () => {
     expect(sent[1]?.key).not.toBe(sent[0]?.key)
   })
 
+  it('shows the wait message on 429, does not retry by itself and shows no uncertain notice', async () => {
+    const sent = setup(() => problem(429, 'RATE_LIMITED', 'Too many requests'))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1000')
+    await continueAndConfirm(user)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Demasiados intentos. Esperá un momento y volvé a probar.')
+    expect(alert).not.toHaveTextContent('No pudimos confirmar la transferencia')
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(sent).toHaveLength(1)
+  })
+
   it('shows the generic message with the correlation id on an unexpected error', async () => {
     setup(() => problem(500, 'INTERNAL_ERROR'))
     const user = userEvent.setup()
