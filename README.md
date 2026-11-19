@@ -81,8 +81,8 @@ Cada componente es autocontenido: tiene su propio `.env.example` (versionado, si
 
 | Componente | Archivo | Variables | Quién lo lee |
 |---|---|---|---|
-| backend | `backend/.env` | `SPRING_PROFILES_ACTIVE`, `SERVER_PORT`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_TTL` | el perfil `local` de Spring y `docker-compose.yml` (`--env-file backend/.env`) |
-| bff | `bff/.env` | `BFF_PORT`, `API_BASE_URL`, `BFF_SESSION_KEY`, `BFF_COOKIE_SECURE`, `FRONTEND_DIST` | `node --env-file=.env` |
+| backend | `backend/.env` | `SPRING_PROFILES_ACTIVE`, `SERVER_PORT`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_TTL`, `MANAGEMENT_PORT`, `CLAIMS_*`, `ANTHROPIC_API_KEY` | el perfil `local` de Spring y `docker-compose.yml` (`--env-file backend/.env`) |
+| bff | `bff/.env` | `BFF_PORT`, `API_BASE_URL`, `BFF_SESSION_KEY`, `BFF_COOKIE_SECURE`, `FRONTEND_DIST`, `API_TIMEOUT_MS` | `node --env-file=.env` |
 | frontend | `frontend/.env` | `BFF_URL` | solo el proxy del servidor de desarrollo de Vite (nunca entra al bundle) |
 
 **Opción A (recomendada): los archivos enviados por correo.** Se reciben `.env.backend`, `.env.bff` y `.env.frontend`. Copiar cada uno en la raíz de su componente y renombrarlo a `.env` (la ruta de origen depende de dónde se hayan guardado):
@@ -93,7 +93,7 @@ cp ~/Descargas/.env.frontend frontend/.env
 ```
 Son claves ficticias, solo para correr en local.
 
-**Opción B: generarlos.** Desde `app/`:
+**Opción B: generarlos.** Desde la raíz del repositorio:
 ```bash
 ./scripts/init-env.sh
 ```
@@ -111,7 +111,7 @@ Crea `backend/.env`, `bff/.env` y `frontend/.env` a partir de cada `.env.example
 Levanta SQL Server, el backend y el BFF (que también sirve la SPA) en contenedores, sin instalar Java ni Node.
 
 1. **Prerrequisitos:** Docker con Compose y los tres `.env` creados (ver «Variables de entorno»; `./scripts/init-env.sh` los genera).
-2. Desde `app/`:
+2. Desde la raíz del repositorio:
    ```bash
    docker compose --env-file backend/.env up --build
    ```
@@ -179,7 +179,7 @@ Navegador --cookie cifrada (HttpOnly, SameSite=Strict)--> BFF --JWT (Bearer)--> 
 El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guarda el token dentro de una cookie de sesión cifrada y lo adjunta a cada llamada `/api/*`. La API verifica el JWT y el rol, y registra cada evento (`LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `ACCESS_DENIED`) en `audit.tbq_audit_log`.
 
 ### Decisiones de diseño
-- **Movimientos con paginación por offset** (`page` + `size`, orden `occurredAt` desc e `id` desc): es simple, permite «Página X de Y» y alcanza para este volumen. Si entra un movimiento mientras el cliente pasa de página, una fila puede repetirse; se acepta. La alternativa (keyset) y el detalle están en el ADR-029 de `DECISIONES.md`.
+- **Movimientos con paginación por offset** (`page` + `size`, orden `occurredAt` desc e `id` desc): es simple, permite «Página X de Y» y alcanza para este volumen. Si entra un movimiento mientras el cliente pasa de página, una fila puede repetirse; se acepta. La alternativa (keyset) y el detalle están en el ADR-029 de [`docs/decisiones.md`](docs/decisiones.md).
 
 ## Transferir
 
@@ -338,7 +338,7 @@ El pipeline `.github/workflows/ci.yml` corre en cada push y pull request a `main
 
 **Dependabot** (`.github/dependabot.yml`) abre cada semana PR de actualización para Maven (`/backend`), npm (`/bff` y `/frontend`) y las GitHub Actions, con un máximo de 5 PR abiertos por ecosistema.
 
-**Dónde ver los resultados:** pestaña *Actions* del repositorio (cada job muestra su log) y, al final de cada corrida, la sección *Artifacts* (`trivy-report`, `backend-test-reports` si hubo fallas). La insignia de arriba requiere sesión en GitHub porque el repositorio es privado.
+**Dónde ver los resultados:** pestaña *Actions* del repositorio (cada job muestra su log) y, al final de cada corrida, la sección *Artifacts* (`trivy-report`, `backend-test-reports` si hubo fallas).
 
 ## Datos de prueba para probar en local (ficticios)
 Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.

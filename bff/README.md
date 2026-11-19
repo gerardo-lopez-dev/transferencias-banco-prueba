@@ -24,7 +24,7 @@ src/
 ├── server.ts, app.ts   arranque y composición (las dependencias se inyectan en buildApp, así se prueban)
 ├── config/             variables de entorno validadas con Zod: si falta una, no arranca y la nombra
 ├── routes/             ENTRADA: endpoints del BFF (session.ts, health.ts)
-├── clients/            SALIDA: cliente HTTP tipado hacia la API (bankingApi.ts), con timeout de 5 s
+├── clients/            SALIDA: cliente HTTP tipado hacia la API (bankingApi.ts); el login usa timeout de 5 s y el proxy `/api/*`, `API_TIMEOUT_MS`
 │   └── generated/      tipos generados desde api/openapi.yaml (no se editan a mano)
 ├── plugins/            transversal: correlación, CSRF, errores problem+json, cookie de sesión, helmet, proxy, SPA
 └── shared/             problem+json
@@ -66,7 +66,7 @@ npm test
 - **Contrato:** las respuestas de `/bff/session` se validan contra `api/bff.openapi.yaml`.
 
 ## Imagen Docker
-La imagen compila el frontend y lo sirve desde el mismo origen (`FRONTEND_DIST=/app/public`). El código del frontend está fuera de `bff/`, así que entra como contexto con nombre. Desde `app/`:
+La imagen compila el frontend y lo sirve desde el mismo origen (`FRONTEND_DIST=/app/public`). El código del frontend está fuera de `bff/`, así que entra como contexto con nombre. Desde la raíz del repositorio:
 ```bash
 docker build --build-context frontend=frontend -t banking-bff bff
 docker run --rm -p 3000:3000 --env-file bff/.env banking-bff

@@ -17,6 +17,7 @@ SPA en **React 19 + TypeScript + Vite + shadcn/ui + Tailwind CSS 4** (ADR-028). 
 | `/transferencias/:id` | CLIENTE | Detalle de una transferencia: monto, cuentas enmascaradas, descripción, fechas (creada, completada, reversada), quién la reversó y el motivo del rechazo. Un 404 muestra «No encontramos la transferencia.» |
 | `/avisos` | CLIENTE | «Avisos»: los últimos 20 avisos del cliente (`GET /api/v1/notifications?size=20`), del más nuevo al más viejo, cada uno con su fecha en hora de Paraguay y el mensaje (por ejemplo «Recibiste PYG 1.500.000 de ****1234.»). Se vuelve a pedir cada vez que se entra a la pantalla y después de una transferencia (el aviso nace unos segundos después, cuando el relay del outbox lo publica). Estados de carga, vacío («No tenés avisos.») y error con «Código de seguimiento» |
 | `/operaciones` | OPERADOR | «Operaciones»: transferencias de las últimas 24 horas de todos los clientes (de a 10). El botón **Reversar** aparece solo si la API marca `reversible`; abre un `AlertDialog` con el resumen y un motivo opcional (hasta 140). Éxito → aviso «Transferencia reversada.»; 409 → aviso «Esta transferencia ya estaba reversada.» (la lista se refresca); 422 → el mensaje dentro del diálogo |
+| `/reclamos` | CLIENTE | «Reclamos»: asistente que clasifica un reclamo. Ver «Reclamos» abajo |
 | `/` | Con sesión | Redirige a la pantalla del rol |
 
 Las rutas por rol son **experiencia de usuario**: la autorización real la hace la API.
@@ -31,6 +32,7 @@ src/
 │   ├── accounts/         Mis cuentas y detalle: useAccounts, useAccount, useAccountEntries, AccountCard, AccountDetailPage, DateRangePicker
 │   ├── transfers/        TransferPage (formulario, confirmación, resultado) y useTransfer (`api.ts`)
 │   ├── notifications/    Avisos: useNotifications (`api.ts`) y NotificationsPage
+│   ├── claims/           Reclamos: ClaimAssistantPage y useClassifyClaim
 │   └── operations/       Operaciones
 ├── components/ui/        componentes de shadcn/ui (los genera su CLI y quedan en el repo: código propio)
 ├── lib/                  utils.ts: `cn()` para combinar clases de Tailwind
@@ -84,4 +86,5 @@ npm test           # Vitest + Testing Library + MSW (el BFF simulado según su c
 - Validación sin llamar al BFF, credenciales inválidas, BFF caído, doble envío y login de operador.
 - Rutas por rol, cierre de sesión y sesión vencida (401).
 - Hooks de sesión y mensajes de error.
+- Cuentas, transferencias (idempotencia y reintento), reversa, avisos y reclamos.
 - `formatMoney`: PYG sin decimales, USD con 2 y un valor que un `double` no representa.
