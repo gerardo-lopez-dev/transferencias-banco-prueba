@@ -9,3 +9,6 @@ target/
 .vscode/
 *.iml
 .DS_Store
+
+# Screenshots of scripts/responsive-check.sh (local evidence, not versioned)
+docs/evidencia/responsive/

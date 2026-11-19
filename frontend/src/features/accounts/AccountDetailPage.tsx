@@ -55,6 +55,27 @@ function EntryRow({ entry, account }: { entry: LedgerEntry; account: Account }) 
   )
 }
 
+function EntryCard({ entry, account }: { entry: LedgerEntry; account: Account }) {
+  const sign = entry.type === 'DEBIT' ? '−' : '+'
+  return (
+    <li data-testid="entry-card" className="space-y-1 rounded-lg border bg-card p-4 break-words">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-lg font-semibold tabular-nums">
+          {sign} {formatMoney(entry.amount, account.currency)}
+        </span>
+        <span className="text-sm text-muted-foreground">{formatDateTime(entry.occurredAt)}</span>
+      </div>
+      <p>{entry.description}</p>
+      {entry.counterpartyMaskedNumber && (
+        <p className="font-mono text-xs text-muted-foreground">{entry.counterpartyMaskedNumber}</p>
+      )}
+      <p className="text-sm text-muted-foreground">
+        Saldo: <span className="tabular-nums">{formatMoney(entry.balanceAfter, account.currency)}</span>
+      </p>
+    </li>
+  )
+}
+
 function EntriesSection({ account }: { account: Account }) {
   const { filter, setRange, setPage } = useEntriesFilter()
   const entries = useAccountEntries(account.id, filter)
@@ -76,21 +97,28 @@ function EntriesSection({ account }: { account: Account }) {
     const { items, page, totalPages } = entries.data
     body = (
       <>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Descripción</TableHead>
-              <TableHead className="text-right">Monto</TableHead>
-              <TableHead className="hidden text-right sm:table-cell">Saldo</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} account={account} />
-            ))}
-          </TableBody>
-        </Table>
+        <ul data-testid="entry-cards" className="space-y-3 md:hidden">
+          {items.map((entry) => (
+            <EntryCard key={entry.id} entry={entry} account={account} />
+          ))}
+        </ul>
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Descripción</TableHead>
+                <TableHead className="text-right">Monto</TableHead>
+                <TableHead className="hidden text-right sm:table-cell">Saldo</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((entry) => (
+                <EntryRow key={entry.id} entry={entry} account={account} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
         <nav aria-label="Paginación" className="flex items-center justify-between gap-2">
           <Button variant="outline" disabled={page <= 0} onClick={() => setPage(page - 1)}>
             Anterior

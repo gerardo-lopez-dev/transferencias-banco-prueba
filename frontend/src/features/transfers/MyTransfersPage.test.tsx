@@ -74,6 +74,17 @@ describe('MyTransfersPage', () => {
     expect(text(rows[2]!)).toMatch(/Reversada el .*9:00/)
   })
 
+  it('card view shows amount, status and a link to the detail', async () => {
+    server.use(http.get(url('/api/v1/transfers'), () => HttpResponse.json(page([completed, rejected]))))
+    renderPages()
+    const cards = within(await screen.findByTestId('transfer-cards')).getAllByTestId('transfer-card')
+    expect(cards).toHaveLength(2)
+    expect(text(cards[0]!)).toContain('PYG 500.000')
+    expect(within(cards[0]!).getByText('Completada')).toBeInTheDocument()
+    expect(within(cards[1]!).getByText('Saldo insuficiente.')).toBeInTheDocument()
+    expect(within(cards[0]!).getByRole('link')).toHaveAttribute('href', `/transferencias/${completed.id}`)
+  })
+
   it('shows the empty message', async () => {
     server.use(http.get(url('/api/v1/transfers'), () => HttpResponse.json(page([]))))
     renderPages()

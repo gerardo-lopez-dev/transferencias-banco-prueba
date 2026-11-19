@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -61,8 +61,11 @@ function mockReversal(respond: () => Response) {
 
 const render = () => renderApp([{ path: '/operaciones', element: <OperationsPage /> }], '/operaciones')
 
+/** jsdom applies no CSS, so cards and table are both in the DOM: scope row assertions to the table. */
+const inTable = async () => within(await screen.findByRole('table'))
+
 async function openDialog() {
-  await userEvent.click(await screen.findByRole('button', { name: 'Reversar' }))
+  await userEvent.click((await inTable()).getByRole('button', { name: 'Reversar' }))
   return screen.findByRole('alertdialog')
 }
 
@@ -72,10 +75,28 @@ describe('OperationsPage', () => {
     render()
     expect(await screen.findByText('Transferencias de las últimas 24 horas')).toBeInTheDocument()
     expect(await screen.findAllByTestId('operation-row')).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: 'Reversar' })).toHaveLength(1)
-    expect(screen.getByText('cliente1')).toBeInTheDocument()
-    expect(screen.getByText('—')).toBeInTheDocument()
-    expect(screen.getByText('No podés transferir a la misma cuenta.')).toBeInTheDocument()
+    const table = await inTable()
+    expect(table.getAllByRole('button', { name: 'Reversar' })).toHaveLength(1)
+    expect(table.getByText('cliente1')).toBeInTheDocument()
+    expect(table.getByText('—')).toBeInTheDocument()
+    expect(table.getByText('No podés transferir a la misma cuenta.')).toBeInTheDocument()
+  })
+
+  it('card view shows amount and status, and its Reversar opens the same reversal dialog', async () => {
+    mockList([open, rejected])
+    const bodies = mockReversal(() => HttpResponse.json(reversed))
+    render()
+    const cards = await screen.findAllByTestId('operation-card')
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!).toHaveTextContent('PYG 500.000')
+    expect(within(cards[0]!).getByText('Completada')).toBeInTheDocument()
+    expect(cards[1]!).toHaveTextContent('Rechazada')
+    expect(within(cards[1]!).queryByRole('button', { name: 'Reversar' })).not.toBeInTheDocument()
+    await userEvent.click(within(cards[0]!).getByRole('button', { name: 'Reversar' }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
+    expect(await screen.findByText('Transferencia reversada.')).toBeInTheDocument()
+    expect(bodies).toEqual([''])
   })
 
   it('shows the empty message', async () => {
@@ -104,7 +125,7 @@ describe('OperationsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
     expect(await screen.findByText('Transferencia reversada.')).toBeInTheDocument()
     expect(JSON.parse(bodies[0]!)).toEqual({ reason: 'Error del cliente' })
-    expect(await screen.findByText(/Reversada el/)).toBeInTheDocument()
+    expect(await screen.findAllByText(/Reversada el/)).not.toHaveLength(0)
     expect(screen.queryByRole('button', { name: 'Reversar' })).not.toBeInTheDocument()
   })
 
@@ -125,7 +146,7 @@ describe('OperationsPage', () => {
     await openDialog()
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
     expect(await screen.findByText('Esta transferencia ya estaba reversada.')).toBeInTheDocument()
-    expect(await screen.findByText(/Reversada el/)).toBeInTheDocument()
+    expect(await screen.findAllByText(/Reversada el/)).not.toHaveLength(0)
   })
 
   it.each([

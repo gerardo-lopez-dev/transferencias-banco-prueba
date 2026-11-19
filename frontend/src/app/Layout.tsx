@@ -1,13 +1,29 @@
-import { Landmark, Loader2 } from 'lucide-react'
+import { Landmark, Loader2, Menu } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useLogout } from '../features/authentication/useLogout'
 import { useSession } from '../features/authentication/useSession'
 import { messageFor } from '../shared/errors'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   isActive ? 'font-medium text-primary underline underline-offset-4' : 'text-muted-foreground hover:text-primary'
+
+const clientLinks = [
+  { to: '/cuentas', label: 'Mis cuentas' },
+  { to: '/transferir', label: 'Transferir' },
+  { to: '/transferencias', label: 'Mis transferencias' },
+  { to: '/avisos', label: 'Avisos' },
+  { to: '/reclamos', label: 'Reclamos' },
+] as const
 
 export function Layout() {
   const navigate = useNavigate()
@@ -34,26 +50,16 @@ export function Layout() {
             <span className="text-lg font-semibold">Banco Prueba</span>
           </div>
           {session?.role === 'CLIENTE' && (
-            <nav aria-label="Principal" className="flex items-center gap-4 text-sm">
-              <NavLink to="/cuentas" className={navClass}>
-                Mis cuentas
-              </NavLink>
-              <NavLink to="/transferir" className={navClass}>
-                Transferir
-              </NavLink>
-              <NavLink to="/transferencias" className={navClass}>
-                Mis transferencias
-              </NavLink>
-              <NavLink to="/avisos" className={navClass}>
-                Avisos
-              </NavLink>
-              <NavLink to="/reclamos" className={navClass}>
-                Reclamos
-              </NavLink>
+            <nav aria-label="Principal" className="hidden items-center gap-4 text-sm md:flex">
+              {clientLinks.map((link) => (
+                <NavLink key={link.to} to={link.to} className={navClass}>
+                  {link.label}
+                </NavLink>
+              ))}
             </nav>
           )}
           {session && (
-            <div className="flex items-center gap-3">
+            <div className="hidden items-center gap-3 md:flex">
               <span className="text-sm text-muted-foreground">{session.username}</span>
               <Button variant="outline" size="sm" onClick={onLogout} disabled={logout.isPending}>
                 {logout.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
@@ -61,9 +67,31 @@ export function Layout() {
               </Button>
             </div>
           )}
+          {session && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="md:hidden" aria-label="Abrir menú">
+                  <Menu aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {session.role === 'CLIENTE' &&
+                  clientLinks.map((link) => (
+                    <DropdownMenuItem key={link.to} asChild>
+                      <NavLink to={link.to}>{link.label}</NavLink>
+                    </DropdownMenuItem>
+                  ))}
+                <DropdownMenuLabel>{session.username}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={onLogout} disabled={logout.isPending}>
+                  Cerrar sesión
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
         <Outlet />
       </main>
     </div>
