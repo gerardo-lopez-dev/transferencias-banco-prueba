@@ -17,6 +17,7 @@ export const KNOWN_ERROR_CODES = [
   'REVERSAL_WINDOW_EXPIRED',
   'TRANSFER_NOT_REVERSIBLE',
   'REVERSAL_INSUFFICIENT_FUNDS',
+  'RATE_LIMITED',
 ] as const
 export type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number]
 
@@ -58,6 +59,8 @@ function messageForCode(code: KnownErrorCode): string {
       return 'Solo se pueden reversar transferencias completadas.'
     case 'REVERSAL_INSUFFICIENT_FUNDS':
       return 'La cuenta de destino no tiene saldo para devolver el dinero.'
+    case 'RATE_LIMITED':
+      return 'Demasiados intentos. Esperá un momento y volvé a probar.'
     default: {
       const unreachable: never = code
       return unreachable

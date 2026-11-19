@@ -538,7 +538,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description Invalid credentials (code `INVALID_CREDENTIALS`, same body for unknown user, wrong password and inactive user) */
+            /** @description Invalid credentials (code `INVALID_CREDENTIALS`, same body for unknown user, wrong password and inactive user). It is also the answer while the account is waiting after repeated failures, even with the correct password, with the same body, so nothing reveals that the user exists or that it is waiting */
             401: {
                 headers: {
                     "X-Correlation-Id": components["headers"]["CorrelationId"];
