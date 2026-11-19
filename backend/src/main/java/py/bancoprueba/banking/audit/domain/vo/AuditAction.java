@@ -7,6 +7,9 @@ public enum AuditAction {
 
 	LOGIN_FAILED,
 
+	/** A login was refused only because the account is waiting after repeated failures (never with the password). */
+	LOGIN_THROTTLED,
+
 	ACCESS_DENIED,
 
 	/** A customer asked for an account that is not theirs. */
