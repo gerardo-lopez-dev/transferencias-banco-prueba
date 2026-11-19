@@ -226,6 +226,11 @@ El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guar
 
 **Relación con la Parte B (el gateway corta, el backend termina):** si el BFF o el navegador vencen por timeout (`504 UPSTREAM_TIMEOUT`), el cliente no sabe si el débito se aplicó. La pantalla ofrece «Reintentar» y reenvía **la misma clave**: el backend devuelve el resultado original y **no debita dos veces**.
 
+**Límites de la idempotencia (lo que no cubre):**
+- **La clave vive solo en la pantalla.** Si el cliente recarga, cierra la pestaña o se le cae el navegador, la clave se pierde y un intento nuevo lleva otra clave: si el primero se aplicó, serían dos transferencias. Por eso el mensaje de resultado incierto le pide revisar «Mis transferencias» antes de cargarla de nuevo, que es la misma guía de Stripe: con el resultado sin resolver, *«don't retry with either the old key or a new one. Retrieve the relevant object»* ([Stripe, *Advanced error handling*, «Idempotency»](https://docs.stripe.com/error-low-level#idempotency)).
+- **Dos dispositivos son dos operaciones.** Si el cliente carga la misma transferencia en dos navegadores, cada uno genera su clave y el backend ejecuta las dos. La idempotencia evita que un **reintento** se ejecute dos veces, no que el cliente haga **dos operaciones iguales**: el servidor no puede distinguir un error de un pago repetido legítimo. Lo acotan el bloqueo de fila (el saldo nunca queda negativo) y el límite diario.
+- **Por qué la clave es aleatoria y no un hash del pedido:** un hash de monto y destino bloquearía pagos legítimos repetidos (pagarle dos veces lo mismo a la misma persona en el día). Kleppmann menciona las dos opciones, un UUID por pedido o un hash de los campos del formulario (*Designing Data-Intensive Applications*, 2.ª ed., cap. 13, «Uniquely identifying requests»).
+
 ### Concurrencia
 Cada transferencia toma un bloqueo de escritura de fila **en un orden fijo** (primero el acumulado diario y después las dos cuentas, ordenadas por id), así que dos transferencias cruzadas no se traban entre sí (ADR-031). Además la tabla de cuentas tiene un `CHECK (balance >= 0)` como red de seguridad: el saldo nunca queda negativo. El límite diario se controla con una fila de acumulado por cliente y moneda (ADR-032).
 
@@ -239,6 +244,7 @@ Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia 
 ### Qué haría con más tiempo
 - **Vencimiento de las claves de idempotencia** (por ejemplo, purgar las de más de 24 h con un job): hoy la tabla solo crece.
 - **Límite de intentos (rate limit) en las transferencias** (RA3), también para frenar la enumeración de cuentas por `DESTINATION_NOT_FOUND`.
+- **Clave que sobreviva a la pantalla:** guardar el intento pendiente (clave y pedido) para ofrecer «Reintentar» al volver, como recomienda Stripe en la misma página: *«If your application retries across […] process restarts, generate and persist a key for the operation»*. O, para cubrir también dos dispositivos, crear primero una orden de transferencia en el servidor y usar su id como clave, que es la segunda estrategia de Stripe: *«Derive the key from a user-attached object, like the ID of a shopping cart»*.
 
 ## Mis transferencias (cliente)
 - **Desde la pantalla:** entrá como `cliente1` y abrí **Mis transferencias** en el menú de arriba. Lista de a 10, la más reciente primero: fecha (hora de Paraguay), `****1234 → ****4321`, monto y estado (Completada, Rechazada, Reversada). Una rechazada muestra el motivo; una reversada, cuándo se reversó. Al tocar una fila se ve el detalle.
