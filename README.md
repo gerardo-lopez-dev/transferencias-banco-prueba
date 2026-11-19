@@ -24,14 +24,31 @@ Módulo web de transferencias para la banca digital de Banco Prueba S.A.
 - [Supuestos](#supuestos) · [Qué falta y qué haría con más tiempo](#qué-falta-y-qué-haría-con-más-tiempo) · [Cómo se trabajó](#cómo-se-trabajó) · [Declaración de uso de IA](#declaración-de-uso-de-ia)
 
 ## Inicio rápido
+**Requisitos:** Git, Docker con Compose, `bash`, `openssl` y `curl`, y los puertos **1433**, **8080** y **3000** libres. No hace falta instalar Java ni Node: todo se compila dentro de Docker.
+
+**1. Clonar** (si se llega desde GitHub; si ya está clonado, pasar al paso 2):
 ```bash
-# 1. Variables de entorno: copiar los .env enviados por correo, o generarlos
-./scripts/init-env.sh
-# 2. Levantar todo (SQL Server + API + BFF con el frontend compilado)
-docker compose --env-file backend/.env up --build
-# 3. Abrir http://localhost:3000 y entrar con cliente1 / Cliente1!2026
+git clone https://github.com/gerardo-lopez-dev/transferencias-banco-prueba.git
+cd transferencias-banco-prueba
 ```
-El detalle de cada paso está en [Levantar en local](#levantar-en-local-desarrollo-3-terminales) y [Levantar todo con Docker](#levantar-todo-con-docker-un-comando). Sin clave del LLM, el asistente de reclamos funciona en **modo simulado**.
+
+**2. Desde la raíz del repo:**
+```bash
+./scripts/init-env.sh                                  # crea los tres .env (backend, bff, frontend)
+docker compose --env-file backend/.env up --build      # levanta SQL Server + API + BFF con el frontend
+```
+Cuando terminen de arrancar, abrir **http://localhost:3000** y entrar con `cliente1` / `Cliente1!2026` (cliente) u `operador1` / `Operador1!2026` (operador). El resto de los usuarios está en [Datos de prueba](#datos-de-prueba-para-probar-en-local-ficticios). Sin clave del LLM, el asistente de reclamos funciona en **modo simulado**.
+
+**3. Apagar:** `Ctrl+C` y `docker compose --env-file backend/.env down` (con `-v` borra también la base).
+
+### Scripts (`scripts/`)
+| Script | Para qué sirve | Cuándo correrlo |
+|---|---|---|
+| `init-env.sh` | Crea `backend/.env`, `bff/.env` y `frontend/.env` a partir de cada `.env.example`, con claves aleatorias. Nunca pisa un `.env` existente ni muestra secretos. Si los `.env` llegaron por correo, basta con copiarlos en su lugar | Una sola vez, después de clonar |
+| `e2e-login.sh` | Prueba de punta a punta contra el sistema real: levanta SQL Server, API y BFF, recorre login, cuentas, movimientos, transferencias (completada, repetida con la misma clave, saldo insuficiente), reversa del operador, avisos, reclamos y auditoría, y termina con exit 0 si todo pasa. Con `--clean` borra la base al salir | Con el compose **apagado** (lo levanta él) |
+| `ra6-concurrency.sh` | Evidencia de RA6: lanza N transferencias simultáneas desde la misma cuenta y verifica que el saldo final sea exacto y nunca negativo. Guarda el resultado en `docs/evidencia/`. Ejemplo: `./scripts/ra6-concurrency.sh 400000 50` | Con el compose **levantado** (no arranca nada) |
+
+El detalle de cada paso está en [Levantar todo con Docker](#levantar-todo-con-docker-un-comando) y, para desarrollar sin Docker, en [Levantar en local](#levantar-en-local-desarrollo-3-terminales).
 
 ## Cómo cumple el enunciado
 | Requisito | Dónde y cómo | Prueba principal |
