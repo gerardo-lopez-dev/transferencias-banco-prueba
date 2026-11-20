@@ -58,22 +58,81 @@ class ExchangeRatesSchemaTest {
 	}
 
 	@Test
-	void updateIsRejectedAndTheRateDoesNotChange() {
-		Map<String, Object> before = jdbc.queryForMap(SEED_RATE_SELECT);
+	@Transactional
+	void anUnusedRateCanBeCorrected() {
+		String id = insertRate("7350", "7450", "2026-11-21 03:00:00");
 
-		assertThatThrownBy(() -> jdbc.update(
-				"UPDATE transfers.tbq_exchange_rates SET sell_rate = 9999 WHERE id = '" + SEED_RATE_ID + "'"))
-			.hasMessageContaining("exchange rates are append-only");
+		jdbc.update("UPDATE transfers.tbq_exchange_rates SET sell_rate = 7460 WHERE id = ?", id);
 
-		assertThat(jdbc.queryForMap(SEED_RATE_SELECT)).isEqualTo(before);
+		assertThat(jdbc.queryForObject("SELECT sell_rate FROM transfers.tbq_exchange_rates WHERE id = ?", BigDecimal.class, id))
+			.isEqualByComparingTo("7460");
 	}
 
 	@Test
-	void deleteIsRejectedAndTheRateStays() {
-		assertThatThrownBy(() -> jdbc.update("DELETE FROM transfers.tbq_exchange_rates WHERE id = '" + SEED_RATE_ID + "'"))
-			.hasMessageContaining("exchange rates are append-only");
+	@Transactional
+	void anUnusedRateCanBeDeleted() {
+		String id = insertRate("7350", "7450", "2026-11-21 03:00:00");
 
-		assertThat(jdbc.queryForList(SEED_RATE_SELECT)).hasSize(1);
+		jdbc.update("DELETE FROM transfers.tbq_exchange_rates WHERE id = ?", id);
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM transfers.tbq_exchange_rates WHERE id = ?", Integer.class, id))
+			.isZero();
+	}
+
+	@Test
+	@Transactional
+	void correctingAnUnusedRateLeavingSellBelowBuyIsRejected() {
+		String id = insertRate("7350", "7450", "2026-11-21 03:00:00");
+
+		assertThatThrownBy(() -> jdbc.update("UPDATE transfers.tbq_exchange_rates SET sell_rate = 7000 WHERE id = ?", id))
+			.hasMessageContaining("ck_tbq_exchange_rates_values");
+	}
+
+	/**
+	 * Not @Transactional on purpose: the trigger's THROW rolls back the whole transaction, so the rate, the transfer
+	 * and the check that the row did not change must live outside the rejected one. The rows are removed at the end.
+	 */
+	@Test
+	void updateOfAUsedRateIsRejectedAndTheRateDoesNotChange() {
+		String id = insertRate("7350", "7450", "2099-01-01 03:00:00");
+		UUID source = newAccount();
+		String transferId = insertTransferReturningId(source, id);
+		try {
+			Map<String, Object> before = jdbc.queryForMap("SELECT * FROM transfers.tbq_exchange_rates WHERE id = ?", id);
+
+			assertThatThrownBy(() -> jdbc.update("UPDATE transfers.tbq_exchange_rates SET sell_rate = 9999 WHERE id = ?", id))
+				.hasMessageContaining("an exchange rate used by a transfer cannot be changed");
+
+			assertThat(jdbc.queryForMap("SELECT * FROM transfers.tbq_exchange_rates WHERE id = ?", id)).isEqualTo(before);
+		}
+		finally {
+			jdbc.update("DELETE FROM transfers.tbq_transfers WHERE id = ?", transferId);
+			jdbc.update("DELETE FROM accounts.tbq_accounts WHERE id = ?", source.toString());
+			jdbc.update("DELETE FROM transfers.tbq_exchange_rates WHERE id = ?", id);
+		}
+	}
+
+	/** The foreign key from tbq_transfers already blocks a DELETE or an id change of a used rate, before the trigger runs. */
+	@Test
+	@Transactional
+	void deleteOfAUsedRateIsRejected() {
+		String id = insertRate("7350", "7450", "2026-11-21 03:00:00");
+		insertTransfer(newAccount(), "COMPLETADA", "PYG", ConversionColumns.FULL, id);
+
+		assertThatThrownBy(() -> jdbc.update("DELETE FROM transfers.tbq_exchange_rates WHERE id = ?", id))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("fk_tbq_transfers_rate");
+	}
+
+	@Test
+	@Transactional
+	void changingTheIdOfAUsedRateIsRejected() {
+		String id = insertRate("7350", "7450", "2026-11-21 03:00:00");
+		insertTransfer(newAccount(), "COMPLETADA", "PYG", ConversionColumns.FULL, id);
+
+		assertThatThrownBy(() -> jdbc.update("UPDATE transfers.tbq_exchange_rates SET id = ? WHERE id = ?",
+				UUID.randomUUID().toString(), id))
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test
@@ -211,10 +270,18 @@ class ExchangeRatesSchemaTest {
 		NONE, FULL, ONLY_CREDITED_AMOUNT, MISSING_SIDE, ZERO_CREDITED, UNKNOWN_RATE
 	}
 
-	private void insertRate(String buy, String sell, String validFrom) {
+	private String insertRate(String buy, String sell, String validFrom) {
+		String id = UUID.randomUUID().toString();
 		jdbc.update(
 				"INSERT INTO transfers.tbq_exchange_rates (id, base_currency, quote_currency, buy_rate, sell_rate, valid_from, created_at) VALUES (?, 'USD', 'PYG', ?, ?, ?, SYSUTCDATETIME())",
-				UUID.randomUUID().toString(), new BigDecimal(buy), new BigDecimal(sell), Timestamp.valueOf(validFrom));
+				id, new BigDecimal(buy), new BigDecimal(sell), Timestamp.valueOf(validFrom));
+		return id;
+	}
+
+	private String insertTransferReturningId(UUID source, String rateId) {
+		insertTransfer(source, "COMPLETADA", "PYG", ConversionColumns.FULL, rateId);
+		return jdbc.queryForObject("SELECT id FROM transfers.tbq_transfers WHERE source_account_id = ?", String.class,
+				source.toString());
 	}
 
 	private UUID newAccount() {
@@ -223,11 +290,16 @@ class ExchangeRatesSchemaTest {
 
 	/** Inserts a transfer of 1.500.000 {@code currency}; the conversion columns vary with {@code columns} (all use the seed rate). */
 	private void insertTransfer(UUID source, String status, String currency, ConversionColumns columns) {
+		insertTransfer(source, status, currency, columns, SEED_RATE_ID);
+	}
+
+	/** Same as above, but the conversion points to {@code rateIdValue}. */
+	private void insertTransfer(UUID source, String status, String currency, ConversionColumns columns, String rateIdValue) {
 		String reason = "RECHAZADA".equals(status) ? "INSUFFICIENT_FUNDS" : null;
 		String completedAt = "COMPLETADA".equals(status) || "REVERSADA".equals(status) ? "SYSUTCDATETIME()" : "NULL";
 		String reversedAt = "REVERSADA".equals(status) ? "SYSUTCDATETIME()" : "NULL";
 		String reversedBy = "REVERSADA".equals(status) ? "'operador1'" : "NULL";
-		String rateId = columns == ConversionColumns.UNKNOWN_RATE ? "'" + UUID.randomUUID() + "'" : "'" + SEED_RATE_ID + "'";
+		String rateId = columns == ConversionColumns.UNKNOWN_RATE ? "'" + UUID.randomUUID() + "'" : "'" + rateIdValue + "'";
 		String conversion = switch (columns) {
 			case NONE -> "NULL, NULL, NULL, NULL, NULL";
 			case FULL, UNKNOWN_RATE -> rateId + ", 7400, 'SELL', 202.70, 'USD'";
