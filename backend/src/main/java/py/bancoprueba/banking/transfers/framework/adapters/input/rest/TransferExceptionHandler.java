@@ -121,6 +121,10 @@ class TransferExceptionHandler {
 			case CURRENCY_MISMATCH ->
 				new Text("Moneda distinta", "La cuenta de destino tiene otra moneda.");
 			case SOURCE_INACTIVE -> new Text("Cuenta de origen inactiva", "La cuenta de origen está inactiva.");
+			case EXCHANGE_RATE_UNAVAILABLE ->
+				new Text("Sin tipo de cambio", "No hay un tipo de cambio disponible. Probá más tarde.");
+			case AMOUNT_TOO_SMALL -> new Text("Monto demasiado chico",
+					"El monto es demasiado chico para convertirlo a la moneda del destino.");
 		};
 	}
 

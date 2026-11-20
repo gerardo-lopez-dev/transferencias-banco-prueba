@@ -27,7 +27,7 @@ public final class TransferMapper {
 				data.getCreatedAt().toInstant(ZoneOffset.UTC),
 				data.getCompletedAt() == null ? null : data.getCompletedAt().toInstant(ZoneOffset.UTC),
 				data.getReversedAt() == null ? null : data.getReversedAt().toInstant(ZoneOffset.UTC),
-				data.getReversedBy(), data.getReversalReason());
+				data.getReversedBy(), data.getReversalReason(), null);
 	}
 
 	public static TransferData toData(Transfer transfer) {

@@ -11,6 +11,7 @@ import py.bancoprueba.banking.transfers.domain.exception.InvalidTransferTransiti
 import py.bancoprueba.banking.transfers.domain.exception.ReversalWindowExpiredException;
 import py.bancoprueba.banking.transfers.domain.exception.TransferAlreadyReversedException;
 import py.bancoprueba.banking.transfers.domain.exception.TransferNotReversibleException;
+import py.bancoprueba.banking.transfers.domain.vo.Conversion;
 import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
 import py.bancoprueba.banking.transfers.domain.vo.TransferStatus;
 
@@ -28,11 +29,13 @@ import py.bancoprueba.banking.transfers.domain.vo.TransferStatus;
  * @param reversedAt           present exactly when the status is {@code REVERSADA}
  * @param reversedBy           username of the operator; present exactly when the status is {@code REVERSADA}
  * @param reversalReason       free text the operator wrote, or {@code null}; only for a {@code REVERSADA} transfer
+ * @param conversion           how the amount was converted, or {@code null} when both accounts share the currency;
+ *                             only for a {@code COMPLETADA} or {@code REVERSADA} transfer, in another currency, above zero
  */
 public record Transfer(UUID id, UUID customerId, UUID sourceAccountId, UUID destinationAccountId,
 		String destinationLast4, Money amount, String description, TransferStatus status,
 		RejectionReason rejectionReason, Instant createdAt, Instant completedAt, Instant reversedAt,
-		String reversedBy, String reversalReason) {
+		String reversedBy, String reversalReason, Conversion conversion) {
 
 	public Transfer {
 		Objects.requireNonNull(id, "id");
@@ -65,6 +68,17 @@ public record Transfer(UUID id, UUID customerId, UUID sourceAccountId, UUID dest
 		if (reversalReason != null && reversalReason.length() > MAX_REASON) {
 			throw new InvalidTransferException("The reversal reason has at most " + MAX_REASON + " characters");
 		}
+		if (conversion != null) {
+			if (!needsCompletion) {
+				throw new InvalidTransferException("Only a COMPLETADA or REVERSADA transfer has a conversion");
+			}
+			if (conversion.credited().currency() == amount.currency()) {
+				throw new InvalidTransferException("A conversion must be in another currency than the amount");
+			}
+			if (conversion.credited().isZero()) {
+				throw new InvalidTransferException("The credited amount of a conversion must be greater than zero");
+			}
+		}
 	}
 
 	public static final int MAX_REASON = 140;
@@ -73,15 +87,20 @@ public record Transfer(UUID id, UUID customerId, UUID sourceAccountId, UUID dest
 	public static Transfer pending(UUID id, UUID customerId, UUID sourceAccountId, UUID destinationAccountId,
 			String destinationLast4, Money amount, String description, Instant createdAt) {
 		return new Transfer(id, customerId, sourceAccountId, destinationAccountId, destinationLast4, amount,
-				description, TransferStatus.PENDIENTE, null, createdAt, null, null, null, null);
+				description, TransferStatus.PENDIENTE, null, createdAt, null, null, null, null, null);
 	}
 
-	/** {@code PENDIENTE} to {@code COMPLETADA}. */
+	/** {@code PENDIENTE} to {@code COMPLETADA} in the same currency (no conversion). */
 	public Transfer complete(Instant completedAt) {
+		return complete(completedAt, null);
+	}
+
+	/** {@code PENDIENTE} to {@code COMPLETADA}; {@code conversion} is {@code null} when the currency is the same. */
+	public Transfer complete(Instant completedAt, Conversion conversion) {
 		requirePending(TransferStatus.COMPLETADA);
 		Objects.requireNonNull(completedAt, "completedAt");
 		return new Transfer(id, customerId, sourceAccountId, destinationAccountId, destinationLast4, amount,
-				description, TransferStatus.COMPLETADA, null, createdAt, completedAt, null, null, null);
+				description, TransferStatus.COMPLETADA, null, createdAt, completedAt, null, null, null, conversion);
 	}
 
 	/** {@code PENDIENTE} to {@code RECHAZADA}, with the rule that stopped it. */
@@ -89,7 +108,7 @@ public record Transfer(UUID id, UUID customerId, UUID sourceAccountId, UUID dest
 		requirePending(TransferStatus.RECHAZADA);
 		Objects.requireNonNull(reason, "reason");
 		return new Transfer(id, customerId, sourceAccountId, destinationAccountId, destinationLast4, amount,
-				description, TransferStatus.RECHAZADA, reason, createdAt, null, null, null, null);
+				description, TransferStatus.RECHAZADA, reason, createdAt, null, null, null, null, null);
 	}
 
 	/**
@@ -119,7 +138,12 @@ public record Transfer(UUID id, UUID customerId, UUID sourceAccountId, UUID dest
 		}
 		String cleanReason = reason == null || reason.isBlank() ? null : reason.strip();
 		return new Transfer(id, customerId, sourceAccountId, destinationAccountId, destinationLast4, amount,
-				description, TransferStatus.REVERSADA, null, createdAt, completedAt, now, operator, cleanReason);
+				description, TransferStatus.REVERSADA, null, createdAt, completedAt, now, operator, cleanReason, conversion);
+	}
+
+	/** What the destination account receives: the converted amount, or {@code amount} when there is no conversion. */
+	public Money credited() {
+		return conversion == null ? amount : conversion.credited();
 	}
 
 	/** True for a {@code COMPLETADA} transfer that {@link #reverse} would accept right now. */
