@@ -69,6 +69,12 @@ Resumen de las decisiones de arquitectura de la solución. Cada una tiene un con
 ### ADR-033 · Reversa como contra-asiento
 - La transferencia queda `REVERSADA`, con dos movimientos nuevos que devuelven el dinero. La reversa es **idempotente por estado**: el bloqueo de la transferencia hace que una segunda reversa reciba 409. Si el destino no tiene saldo, se rechaza. El límite diario se devuelve.
 
+### ADR-037 · Transferencias entre monedas (RA1)
+- `transfers.tbq_exchange_rates` (PYG por USD, compra, venta y vigencia en UTC). Rige la tasa más reciente ya vigente, sin vencimiento. Una tasa se corrige solo mientras ninguna transferencia la usó (trigger). La semilla trae una tasa ficticia (7.300 / 7.400) y no corre en `prod`.
+- PYG → USD usa la **venta**; USD → PYG, la **compra**. `ExchangeRate.convert` (el «conversor» de Fowler) redondea **una sola vez** a la escala del destino con `HALF_EVEN`. Un resultado en cero es `AMOUNT_TOO_SMALL`; sin tasa, `EXCHANGE_RATE_UNAVAILABLE`.
+- La transferencia guarda la copia de la tasa, su id, el lado y el monto acreditado. El límite diario se mide en la moneda de origen y la reversa devuelve los montos guardados, sin recotizar. `POST /transfers/quote` aplica la misma regla (`TransferQuoter`) sin escribir nada.
+- **Alternativas:** tasas en `application.yml` (sin historial ni vigencia), una sola tasa media (el enunciado pide compra y venta), calcular en el frontend (duplica la regla), `HALF_UP` (válido, pero con sesgo) y recotizar en la reversa (el cliente o el banco ganarían o perderían por la diferencia de tasa).
+
 ### ADR-026 · Outbox transaccional (RA2)
 - El evento va a `transfers.tbq_outbox` en la misma transacción que el dinero. Un relay (*polling publisher* con `UPDLOCK, READPAST`) lo publica con reintentos y espera exponencial, y después de 8 intentos lo marca `FAILED`. El consumidor (`notifications`) es idempotente gracias a `tbq_processed_events`.
 - **Alternativas:** CDC con Debezium (infraestructura de más), Spring Modulith (oculta el mecanismo y no cumple `tbq_`), y publicar después del commit (pierde eventos si la app cae).
