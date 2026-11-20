@@ -29,7 +29,7 @@ import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
  * problem+json of the transfers endpoints. It only applies to {@link TransferController} and {@link OperationsController}
  * and runs before the global
  * handler, which would otherwise turn these exceptions into a 500. The 422 carries the {@code code} (the rejection
- * reason) and the {@code transferId} of the recorded RECHAZADA transfer.
+ * reason) and, unless it is a quote (nothing recorded), the {@code transferId} of the RECHAZADA transfer.
  */
 @RestControllerAdvice(assignableTypes = { TransferController.class, OperationsController.class })
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -43,7 +43,9 @@ class TransferExceptionHandler {
 		Text text = textOf(ex.reason());
 		ProblemDetail problem = Problems.of(HttpStatus.UNPROCESSABLE_CONTENT, ex.reason().name(), text.title(),
 				text.detail(), request);
-		problem.setProperty("transferId", ex.transferId());
+		if (ex.transferId() != null) {
+			problem.setProperty("transferId", ex.transferId());
+		}
 		return respond(problem);
 	}
 

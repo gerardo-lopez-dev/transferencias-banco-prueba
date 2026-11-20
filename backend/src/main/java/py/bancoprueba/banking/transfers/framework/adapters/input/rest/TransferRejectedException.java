@@ -4,7 +4,10 @@ import java.util.UUID;
 
 import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
 
-/** The controller's way to answer a business rejection (422): the advice turns it into problem+json. */
+/**
+ * The controller's way to answer a business rejection (422): the advice turns it into problem+json. {@code transferId}
+ * is {@code null} for a quote, which records nothing.
+ */
 class TransferRejectedException extends RuntimeException {
 
 	private final RejectionReason reason;
