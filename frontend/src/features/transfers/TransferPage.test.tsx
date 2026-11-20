@@ -36,6 +36,20 @@ interface Sent {
 function setup(respond: (call: number) => Response | Promise<Response>) {
   const sent: Sent[] = []
   server.use(
+    // Default quote: same currency, so the confirmation shows no estimate. Tests override it with server.use.
+    http.post(url('/api/v1/transfers/quote'), async ({ request }) => {
+      const body = (await request.json()) as { sourceAccountId: string; destinationAccountNumber: string; amount: string }
+      const currency = body.sourceAccountId === 'a2' ? 'USD' : 'PYG'
+      return HttpResponse.json({
+        destinationMaskedNumber: `****${body.destinationAccountNumber.slice(-4)}`,
+        destinationCurrency: currency,
+        amount: body.amount,
+        currency,
+        creditedAmount: body.amount,
+        exchangeRate: null,
+        rateSide: null,
+      })
+    }),
     http.get(url('/api/v1/accounts'), () => HttpResponse.json([pyg, usd, inactive])),
     http.post(url('/api/v1/transfers'), async ({ request }) => {
       sent.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
@@ -125,6 +139,129 @@ describe('TransferPage', () => {
 
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(sent).toHaveLength(0)
+  })
+
+  it('shows the destination currency and no estimate in the same currency', async () => {
+    setup(() => HttpResponse.json(completed, { status: 201 }))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    const dialog = await screen.findByRole('alertdialog')
+
+    expect(text(dialog)).toContain('****4321 · PYG')
+    expect(text(dialog)).not.toContain('Llegan aprox.')
+  })
+
+  it('shows the estimate and the formatted rate between currencies', async () => {
+    const sent = setup(() => HttpResponse.json(completed, { status: 201 }))
+    const quotes: unknown[] = []
+    server.use(
+      http.post(url('/api/v1/transfers/quote'), async ({ request }) => {
+        quotes.push(await request.json())
+        return HttpResponse.json({
+          destinationMaskedNumber: '****8765',
+          destinationCurrency: 'USD',
+          amount: '1500000',
+          currency: 'PYG',
+          creditedAmount: '202.70',
+          exchangeRate: '7400',
+          rateSide: 'SELL',
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1.500.000', '2000008765')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    const dialog = await screen.findByRole('alertdialog')
+
+    expect(text(dialog)).toContain('****8765 · USD')
+    expect(text(dialog)).toContain('Llegan aprox. USD 202,70 (tipo 7.400)')
+    expect(quotes).toEqual([{ sourceAccountId: 'a1', destinationAccountNumber: '2000008765', amount: '1500000' }])
+    expect(sent).toHaveLength(0)
+  })
+
+  it.each([
+    ['DESTINATION_NOT_FOUND', 'No encontramos la cuenta de destino.'],
+    ['EXCHANGE_RATE_UNAVAILABLE', 'No hay un tipo de cambio disponible. Probá más tarde.'],
+    ['AMOUNT_TOO_SMALL', 'El monto es demasiado chico para convertirlo a la moneda del destino.'],
+  ])('shows the message of a 422 %s from the quote and does not open the confirmation', async (code, message) => {
+    const sent = setup(() => HttpResponse.json(completed, { status: 201 }))
+    server.use(http.post(url('/api/v1/transfers/quote'), () => problem(422, code)))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(sent).toHaveLength(0)
+  })
+
+  it('shows the not-found message of a 404 quote and does not open the confirmation', async () => {
+    setup(() => HttpResponse.json(completed, { status: 201 }))
+    server.use(http.post(url('/api/v1/transfers/quote'), () => problem(404, 'ACCOUNT_NOT_FOUND')))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('does not retry a failed quote by itself', async () => {
+    setup(() => HttpResponse.json(completed, { status: 201 }))
+    let calls = 0
+    server.use(
+      http.post(url('/api/v1/transfers/quote'), () => {
+        calls += 1
+        return problem(503, 'UPSTREAM_UNAVAILABLE')
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await screen.findByRole('alert')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+
+    expect(calls).toBe(1)
+  })
+
+  it('sends the transfer with its own Idempotency-Key after a quote (the quote carries none)', async () => {
+    const sent = setup(() => HttpResponse.json(completed, { status: 201 }))
+    let quoteKey: string | null = 'unset'
+    server.use(
+      http.post(url('/api/v1/transfers/quote'), ({ request }) => {
+        quoteKey = request.headers.get('Idempotency-Key')
+        return HttpResponse.json({
+          destinationMaskedNumber: '****4321',
+          destinationCurrency: 'PYG',
+          amount: '1500000',
+          currency: 'PYG',
+          creditedAmount: '1500000',
+          exchangeRate: null,
+          rateSide: null,
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await continueAndConfirm(user)
+
+    await screen.findByText('Transferencia realizada')
+    expect(quoteKey).toBeNull()
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.key).toMatch(UUID)
   })
 
   it('completes a transfer: text amount, UUID key, success card', async () => {
