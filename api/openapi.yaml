@@ -908,7 +908,7 @@ components:
     Transfer:
       type: object
       required: [id, status, sourceMaskedNumber, destinationMaskedNumber, amount, currency, description, rejectionReason, createdAt,
-        completedAt, reversedAt, reversedBy]
+        completedAt, reversedAt, reversedBy, creditedAmount, creditedCurrency, exchangeRate, rateSide]
       properties:
         id:
           type: string
@@ -1000,7 +1000,7 @@ components:
       description: A transfer as the operator sees it - everything in Transfer, plus the customer's username and whether it can be reversed now.
       type: object
       required: [id, status, sourceMaskedNumber, destinationMaskedNumber, amount, currency, description, rejectionReason, createdAt,
-        completedAt, reversedAt, reversedBy,
+        completedAt, reversedAt, reversedBy, creditedAmount, creditedCurrency, exchangeRate, rateSide,
         customerUsername, reversible]
       properties:
         id:

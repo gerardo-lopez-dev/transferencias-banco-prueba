@@ -222,15 +222,63 @@ class TransferControllerTest {
 	}
 
 	@Test
-	void otherCurrencyDestinationIs422() throws Exception {
+	void pygToUsdIs201WithTheConversion() throws Exception {
+		String usdDestination = LedgerFixtures.randomNumber();
+		UUID usdAccount = fixtures.account(otherCustomer, "USD", usdDestination, "0", "ACTIVE");
+
+		String responseBody = transfer(newKey(), body(source, usdDestination, "1500000", null))
+			.andExpect(status().isCreated())
+			.andExpect(conformsToContract())
+			.andExpect(jsonPath("$.status").value("COMPLETADA"))
+			.andExpect(jsonPath("$.amount").value("1500000"))
+			.andExpect(jsonPath("$.currency").value("PYG"))
+			.andExpect(jsonPath("$.creditedAmount").value("202.70"))
+			.andExpect(jsonPath("$.creditedCurrency").value("USD"))
+			.andExpect(jsonPath("$.exchangeRate").value("7400"))
+			.andExpect(jsonPath("$.rateSide").value("SELL"))
+			.andReturn().getResponse().getContentAsString();
+
+		assertThat(responseBody).doesNotContain(usdDestination);
+		assertThat(fixtures.balance(source)).isEqualByComparingTo("28500000");
+		assertThat(fixtures.balance(usdAccount)).isEqualByComparingTo("202.70");
+	}
+
+	@Test
+	void usdToPygIs201AtTheBuyRate() throws Exception {
+		transfer(newKey(), body(usdSource, destinationNumber, "100.00", null))
+			.andExpect(status().isCreated())
+			.andExpect(conformsToContract())
+			.andExpect(jsonPath("$.amount").value("100.00"))
+			.andExpect(jsonPath("$.currency").value("USD"))
+			.andExpect(jsonPath("$.creditedAmount").value("730000"))
+			.andExpect(jsonPath("$.creditedCurrency").value("PYG"))
+			.andExpect(jsonPath("$.exchangeRate").value("7300"))
+			.andExpect(jsonPath("$.rateSide").value("BUY"));
+	}
+
+	@Test
+	void sameCurrencyHasNoRateAndTheCreditedAmountIsTheAmount() throws Exception {
+		transfer(newKey(), body(source, destinationNumber, "100", null))
+			.andExpect(status().isCreated())
+			.andExpect(conformsToContract())
+			.andExpect(jsonPath("$.creditedAmount").value("100"))
+			.andExpect(jsonPath("$.creditedCurrency").value("PYG"))
+			.andExpect(jsonPath("$.exchangeRate").isEmpty())
+			.andExpect(jsonPath("$.rateSide").isEmpty());
+	}
+
+	@Test
+	void anAmountThatConvertsToZeroIs422WithTheTransferId() throws Exception {
 		String usdDestination = LedgerFixtures.randomNumber();
 		fixtures.account(otherCustomer, "USD", usdDestination, "0", "ACTIVE");
 
-		transfer(newKey(), body(source, usdDestination, "100", null))
+		transfer(newKey(), body(source, usdDestination, "1", null))
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(conformsToContract())
-			.andExpect(jsonPath("$.code").value("CURRENCY_MISMATCH"))
-			.andExpect(jsonPath("$.detail").value("La cuenta de destino tiene otra moneda."));
+			.andExpect(jsonPath("$.code").value("AMOUNT_TOO_SMALL"))
+			.andExpect(jsonPath("$.detail").value("El monto es demasiado chico para convertirlo a la moneda del destino."))
+			.andExpect(jsonPath("$.transferId").isNotEmpty());
+		assertThat(fixtures.balance(source)).isEqualByComparingTo("30000000");
 	}
 
 	@Test

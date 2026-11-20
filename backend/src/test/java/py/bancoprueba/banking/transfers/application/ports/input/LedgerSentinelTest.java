@@ -44,6 +44,7 @@ import py.bancoprueba.banking.shared.events.TransferEventType;
 import py.bancoprueba.banking.support.RecordingTransferMetrics;
 import py.bancoprueba.banking.transfers.application.ports.output.BusinessDayOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.DailyUsageOutputPort;
+import py.bancoprueba.banking.transfers.application.ports.output.ExchangeRateOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.IdempotencyOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.OutboxOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferAuditOutputPort;
@@ -54,6 +55,7 @@ import py.bancoprueba.banking.transfers.domain.entity.IdempotencyRecord;
 import py.bancoprueba.banking.transfers.domain.entity.OutboxEvent;
 import py.bancoprueba.banking.transfers.domain.entity.Transfer;
 import py.bancoprueba.banking.transfers.domain.vo.DailyLimit;
+import py.bancoprueba.banking.transfers.domain.vo.ExchangeRate;
 import py.bancoprueba.banking.transfers.domain.vo.IdempotencyKey;
 import py.bancoprueba.banking.transfers.domain.vo.OutboxStatus;
 import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
@@ -79,6 +81,8 @@ class LedgerSentinelTest {
 	private final GetCustomerAccountUseCase accounts = mock(GetCustomerAccountUseCase.class);
 
 	private final FindAccountByNumberUseCase destinations = mock(FindAccountByNumberUseCase.class);
+
+	private final ExchangeRateOutputPort rates = mock(ExchangeRateOutputPort.class);
 
 	private final PostTransferUseCase postTransfer = mock(PostTransferUseCase.class);
 
@@ -107,7 +111,7 @@ class LedgerSentinelTest {
 		when(destinations.find(new AccountNumber(DESTINATION_NUMBER)))
 			.thenReturn(Optional.of(summary(DESTINATION_ID, DESTINATION_NUMBER, Currency.PYG, AccountStatus.ACTIVE)));
 		when(businessDay.today()).thenReturn(TODAY);
-		TransferExecution execution = new TransferExecution(accounts, destinations, postTransfer, transfers, idempotency,
+		TransferExecution execution = new TransferExecution(accounts, new TransferQuoter(destinations, rates), postTransfer, transfers, idempotency,
 				dailyUsage, businessDay, audit, outbox, new DailyLimit(pyg("20000000"), usd("3000.00")),
 				Clock.fixed(NOW, ZoneOffset.UTC));
 		sentinel = new LedgerSentinel(execution, metrics);
@@ -231,12 +235,39 @@ class LedgerSentinelTest {
 	}
 
 	@Test
-	void otherCurrencyDestinationIsRejected() {
+	void otherCurrencyWithoutARateIsRejectedAsUnavailable() {
 		when(destinations.find(any()))
 			.thenReturn(Optional.of(summary(DESTINATION_ID, DESTINATION_NUMBER, Currency.USD, AccountStatus.ACTIVE)));
+		when(rates.currentAt(any())).thenReturn(Optional.empty());
 
 		assertRejectedWithoutMovingMoney(
-				rejected(sentinel.transfer(command("100", null)), RejectionReason.CURRENCY_MISMATCH));
+				rejected(sentinel.transfer(command("100000", null)), RejectionReason.EXCHANGE_RATE_UNAVAILABLE));
+	}
+
+	@Test
+	void otherCurrencyAmountThatRoundsToZeroIsRejectedAsTooSmall() {
+		when(destinations.find(any()))
+			.thenReturn(Optional.of(summary(DESTINATION_ID, DESTINATION_NUMBER, Currency.USD, AccountStatus.ACTIVE)));
+		when(rates.currentAt(any())).thenReturn(Optional.of(rate()));
+
+		assertRejectedWithoutMovingMoney(
+				rejected(sentinel.transfer(command("1", null)), RejectionReason.AMOUNT_TOO_SMALL));
+	}
+
+	@Test
+	void otherCurrencyDebitsTheAmountCreditsTheConvertedOneAndStoresTheConversion() {
+		when(destinations.find(any()))
+			.thenReturn(Optional.of(summary(DESTINATION_ID, DESTINATION_NUMBER, Currency.USD, AccountStatus.ACTIVE)));
+		when(rates.currentAt(any())).thenReturn(Optional.of(rate()));
+
+		Transfer transfer = ((TransferResult.Completed) sentinel.transfer(command("1500000", null))).transfer();
+
+		assertThat(transfer.status()).isEqualTo(TransferStatus.COMPLETADA);
+		assertThat(transfer.credited()).isEqualTo(usd("202.70"));
+		assertThat(transfer.conversion().rate()).isEqualByComparingTo("7400");
+		verify(postTransfer).post(SOURCE_ID, DESTINATION_ID, pyg("1500000"), usd("202.70"), transfer.id(), null);
+		// the daily limit counts in the currency of the source
+		assertThat(dailyUsage.total()).isEqualTo(pyg("1500000"));
 	}
 
 	@Test
@@ -451,7 +482,7 @@ class LedgerSentinelTest {
 		IdempotencyKey key = key();
 		sentinel.transfer(command(key, "100", null));
 		idempotency.hideNextFind();
-		TransferExecution execution = new TransferExecution(accounts, destinations, postTransfer, transfers, idempotency,
+		TransferExecution execution = new TransferExecution(accounts, new TransferQuoter(destinations, rates), postTransfer, transfers, idempotency,
 				dailyUsage, businessDay, audit, outbox, new DailyLimit(pyg("20000000"), usd("3000.00")),
 				Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -488,6 +519,11 @@ class LedgerSentinelTest {
 		verifyNoInteractions(postTransfer);
 		verify(audit).rejected(transfer);
 		verify(audit, never()).completed(any());
+	}
+
+	private static ExchangeRate rate() {
+		return new ExchangeRate(UUID.randomUUID(), new BigDecimal("7300"), new BigDecimal("7400"),
+				Instant.parse("2026-01-01T03:00:00Z"));
 	}
 
 	private static Transfer rejected(TransferResult result, RejectionReason reason) {

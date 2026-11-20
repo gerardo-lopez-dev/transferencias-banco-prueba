@@ -12,17 +12,16 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import py.bancoprueba.banking.accounts.application.usecases.FindAccountByNumberUseCase;
 import py.bancoprueba.banking.accounts.application.usecases.GetCustomerAccountUseCase;
 import py.bancoprueba.banking.accounts.application.usecases.PostTransferUseCase;
 import py.bancoprueba.banking.accounts.domain.entity.Account;
 import py.bancoprueba.banking.accounts.domain.exception.InsufficientFundsException;
 import py.bancoprueba.banking.accounts.domain.exception.InvalidMoneyException;
 import py.bancoprueba.banking.accounts.domain.vo.AccountNumber;
-import py.bancoprueba.banking.accounts.domain.vo.AccountStatus;
 import py.bancoprueba.banking.accounts.domain.vo.AccountSummary;
 import py.bancoprueba.banking.accounts.domain.vo.Currency;
 import py.bancoprueba.banking.accounts.domain.vo.Money;
+import py.bancoprueba.banking.transfers.application.ports.input.TransferQuoter.Quote;
 import py.bancoprueba.banking.transfers.application.ports.output.BusinessDayOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.DailyUsageOutputPort;
 import py.bancoprueba.banking.transfers.application.ports.output.IdempotencyOutputPort;
@@ -53,7 +52,7 @@ public class TransferExecution {
 
 	private final GetCustomerAccountUseCase accounts;
 
-	private final FindAccountByNumberUseCase destinations;
+	private final TransferQuoter quoter;
 
 	private final PostTransferUseCase postTransfer;
 
@@ -73,12 +72,12 @@ public class TransferExecution {
 
 	private final Clock clock;
 
-	public TransferExecution(GetCustomerAccountUseCase accounts, FindAccountByNumberUseCase destinations,
+	public TransferExecution(GetCustomerAccountUseCase accounts, TransferQuoter quoter,
 			PostTransferUseCase postTransfer, TransferOutputPort transfers, IdempotencyOutputPort idempotency,
 			DailyUsageOutputPort dailyUsage, BusinessDayOutputPort businessDay, TransferAuditOutputPort audit,
 			OutboxOutputPort outbox, DailyLimit dailyLimit, Clock clock) {
 		this.accounts = accounts;
-		this.destinations = destinations;
+		this.quoter = quoter;
 		this.postTransfer = postTransfer;
 		this.transfers = transfers;
 		this.idempotency = idempotency;
@@ -135,11 +134,12 @@ public class TransferExecution {
 			return new Outcome(answer(existing.get(), request), false);
 		}
 
-		// (e) the transfer is born PENDIENTE
+		// (e) the rules that need no lock, and the price when the currencies differ (read only, one rule for the quote
+		// and for the transfer); then the transfer is born PENDIENTE
 		Instant now = now();
-		Optional<AccountSummary> destination = destinations.find(destinationNumber);
+		Quote quote = quoter.quote(source, destinationNumber, amount, now);
 		Transfer pending = Transfer.pending(UUID.randomUUID(), command.customerId(), source.id(),
-				destination.map(AccountSummary::id).orElse(null), last4(destinationNumber), amount,
+				destinationOf(quote).map(AccountSummary::id).orElse(null), last4(destinationNumber), amount,
 				command.description(), now);
 		transfers.insert(pending);
 
@@ -151,10 +151,9 @@ public class TransferExecution {
 			throw new DuplicateIdempotencyKeyException(request);
 		}
 
-		// (g) the rules that need no lock
-		Optional<RejectionReason> broken = firstBrokenRule(source, destination, currency);
-		if (broken.isPresent()) {
-			return new Outcome(reject(pending, broken.get()), true);
+		// (g) a broken rule is the rejection
+		if (!(quote instanceof Quote.Priced priced)) {
+			return new Outcome(reject(pending, ((Quote.Refused) quote).reason()), true);
 		}
 
 		// (h) the daily limit: this row is the first lock, it serializes all the transfers of the customer
@@ -166,7 +165,7 @@ public class TransferExecution {
 
 		// (i) the money moves (accounts locks both rows in ascending id order); no funds is a rejection, not a rollback
 		try {
-			postTransfer.post(source.id(), destination.orElseThrow().id(), amount, amount, pending.id(),
+			postTransfer.post(source.id(), priced.destination().id(), amount, priced.credited(), pending.id(),
 					command.description());
 		}
 		catch (InsufficientFundsException e) {
@@ -175,12 +174,12 @@ public class TransferExecution {
 
 		// (j) the day's total and the final state
 		dailyUsage.add(command.customerId(), currency, today, amount);
-		Transfer completed = pending.complete(now());
+		Transfer completed = pending.complete(now(), priced.conversion());
 		transfers.update(completed);
 
 		// (k) the outbox event and the audit event are part of the same transaction: no debit without its event
 		outbox.append(OutboxEvent.transferCompleted(UUID.randomUUID(), completed, request.sourceMaskedNumber(),
-				destination.orElseThrow().number().masked()));
+				priced.destination().number().masked()));
 		audit.completed(completed);
 		return new Outcome(new TransferResult.Completed(completed, request.sourceMaskedNumber()), true);
 	}
@@ -207,25 +206,11 @@ public class TransferExecution {
 		};
 	}
 
-	private Optional<RejectionReason> firstBrokenRule(Account source, Optional<AccountSummary> destination,
-			Currency currency) {
-		if (destination.isEmpty()) {
-			return Optional.of(RejectionReason.DESTINATION_NOT_FOUND);
-		}
-		AccountSummary target = destination.get();
-		if (target.id().equals(source.id())) {
-			return Optional.of(RejectionReason.SAME_ACCOUNT);
-		}
-		if (!target.isActive()) {
-			return Optional.of(RejectionReason.DESTINATION_INACTIVE);
-		}
-		if (target.currency() != currency) {
-			return Optional.of(RejectionReason.CURRENCY_MISMATCH);
-		}
-		if (source.status() != AccountStatus.ACTIVE) {
-			return Optional.of(RejectionReason.SOURCE_INACTIVE);
-		}
-		return Optional.empty();
+	private static Optional<AccountSummary> destinationOf(Quote quote) {
+		return switch (quote) {
+			case Quote.Priced priced -> Optional.of(priced.destination());
+			case Quote.Refused refused -> Optional.ofNullable(refused.destination());
+		};
 	}
 
 	/** Records the rejection (state, key and audit event are committed), without moving money or adding to the limit. */
@@ -236,7 +221,7 @@ public class TransferExecution {
 		return new TransferResult.Rejected(rejected);
 	}
 
-	private static Money parseAmount(String text, Currency currency) {
+	static Money parseAmount(String text, Currency currency) {
 		Money amount;
 		try {
 			amount = new Money(new BigDecimal(text), currency);
