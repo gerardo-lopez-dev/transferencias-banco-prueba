@@ -80,8 +80,8 @@ class PostTransferTest {
 		UUID destination = fixtures.accountWithBalance(CARLOS, "PYG", "500000");
 		UUID transferId = UUID.randomUUID();
 
-		PostingResult first = postTransfer.post(source, destination, pyg("300000"), transferId, "Alquiler");
-		PostingResult second = postTransfer.post(source, destination, pyg("100000"), UUID.randomUUID(), null);
+		PostingResult first = postTransfer.post(source, destination, pyg("300000"), pyg("300000"), transferId, "Alquiler");
+		PostingResult second = postTransfer.post(source, destination, pyg("100000"), pyg("100000"), UUID.randomUUID(), null);
 
 		assertThat(fixtures.balance(source)).isEqualByComparingTo("600000");
 		assertThat(fixtures.balance(destination)).isEqualByComparingTo("900000");
@@ -115,10 +115,72 @@ class PostTransferTest {
 		UUID source = fixtures.accountWithBalance(ANA, "USD", "100.50");
 		UUID destination = fixtures.accountWithBalance(CARLOS, "USD", "0");
 
-		postTransfer.post(source, destination, new Money(new BigDecimal("0.75"), Currency.USD), UUID.randomUUID(), null);
+		Money seventyFiveCents = new Money(new BigDecimal("0.75"), Currency.USD);
+		postTransfer.post(source, destination, seventyFiveCents, seventyFiveCents, UUID.randomUUID(), null);
 
 		assertThat(fixtures.balance(source)).isEqualByComparingTo("99.75");
 		assertThat(fixtures.balance(destination)).isEqualByComparingTo("0.75");
+	}
+
+	@Test
+	@Transactional
+	void crossCurrencyPostingWritesEachEntryInTheCurrencyOfItsAccount() {
+		LedgerFixtures fixtures = new LedgerFixtures(jdbc);
+		UUID source = fixtures.accountWithBalance(ANA, "PYG", "1000000");
+		UUID destination = fixtures.accountWithBalance(CARLOS, "USD", "10.00");
+		UUID transferId = UUID.randomUUID();
+		Money credit = new Money(new BigDecimal("50.00"), Currency.USD);
+
+		PostingResult posting = postTransfer.post(source, destination, pyg("400000"), credit, transferId, null);
+
+		assertThat(fixtures.balance(source)).isEqualByComparingTo("600000");
+		assertThat(fixtures.balance(destination)).isEqualByComparingTo("60.00");
+		assertThat(posting.debit().amount()).isEqualTo(pyg("400000"));
+		assertThat(posting.debit().balanceAfter()).isEqualTo(pyg("600000"));
+		assertThat(posting.credit().amount()).isEqualTo(credit);
+		assertThat(posting.credit().balanceAfter()).isEqualTo(new Money(new BigDecimal("60.00"), Currency.USD));
+		List<Map<String, Object>> rows = jdbc.queryForList(
+				"SELECT type, amount, balance_after FROM accounts.tbq_ledger_entries WHERE transfer_id = ? ORDER BY type",
+				transferId.toString());
+		assertThat(rows).hasSize(2);
+		assertThat((BigDecimal) rows.get(0).get("amount")).isEqualByComparingTo("50.00");
+		assertThat((BigDecimal) rows.get(0).get("balance_after")).isEqualByComparingTo("60.00");
+		assertThat((BigDecimal) rows.get(1).get("amount")).isEqualByComparingTo("400000");
+		assertThat((BigDecimal) rows.get(1).get("balance_after")).isEqualByComparingTo("600000");
+	}
+
+	@Test
+	@Transactional
+	void crossCurrencyReversalGivesBackWhatEachSideMoved() {
+		LedgerFixtures fixtures = new LedgerFixtures(jdbc);
+		UUID source = fixtures.accountWithBalance(ANA, "PYG", "1000000");
+		UUID destination = fixtures.accountWithBalance(CARLOS, "USD", "10.00");
+		Money credit = new Money(new BigDecimal("50.00"), Currency.USD);
+		UUID transferId = UUID.randomUUID();
+		postTransfer.post(source, destination, pyg("400000"), credit, transferId, null);
+
+		postTransfer.postReversal(source, destination, pyg("400000"), credit, transferId);
+
+		assertThat(fixtures.balance(source)).isEqualByComparingTo("1000000");
+		assertThat(fixtures.balance(destination)).isEqualByComparingTo("10.00");
+	}
+
+	@Test
+	@Transactional
+	void aCreditInTheWrongCurrencyChangesNothing() {
+		LedgerFixtures fixtures = new LedgerFixtures(jdbc);
+		UUID source = fixtures.accountWithBalance(ANA, "PYG", "1000000");
+		UUID destination = fixtures.accountWithBalance(CARLOS, "USD", "10.00");
+		UUID transferId = UUID.randomUUID();
+
+		// The destination is USD but the credit is PYG: whoever calls must convert first.
+		assertThatThrownBy(() -> postTransfer.post(source, destination, pyg("400000"), pyg("400000"), transferId, null))
+			.isInstanceOf(CurrencyMismatchException.class);
+
+		assertThat(fixtures.balance(source)).isEqualByComparingTo("1000000");
+		assertThat(fixtures.balance(destination)).isEqualByComparingTo("10.00");
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM accounts.tbq_ledger_entries WHERE transfer_id = ?",
+				Integer.class, transferId.toString())).isZero();
 	}
 
 	@Test
@@ -128,7 +190,7 @@ class PostTransferTest {
 		UUID source = fixtures.accountWithBalance(ANA, "PYG", "1000");
 		UUID destination = fixtures.accountWithBalance(CARLOS, "PYG", "50");
 
-		assertThatThrownBy(() -> postTransfer.post(source, destination, pyg("1001"), UUID.randomUUID(), null))
+		assertThatThrownBy(() -> postTransfer.post(source, destination, pyg("1001"), pyg("1001"), UUID.randomUUID(), null))
 			.isInstanceOf(InsufficientFundsException.class);
 
 		assertThat(fixtures.balance(source)).isEqualByComparingTo("1000");
@@ -143,7 +205,7 @@ class PostTransferTest {
 		UUID source = fixtures.accountWithBalance(ANA, "PYG", "1000");
 		UUID destination = fixtures.account(CARLOS, "PYG");
 
-		postTransfer.post(source, destination, pyg("1000"), UUID.randomUUID(), null);
+		postTransfer.post(source, destination, pyg("1000"), pyg("1000"), UUID.randomUUID(), null);
 
 		assertThat(fixtures.balance(source)).isZero();
 		assertThat(fixtures.balance(destination)).isEqualByComparingTo("1000");
@@ -156,10 +218,10 @@ class PostTransferTest {
 		UUID source = fixtures.accountWithBalance(ANA, "PYG", "1000");
 		UUID destination = fixtures.account(CARLOS, "USD");
 
-		assertThatThrownBy(() -> postTransfer.post(source, destination,
-				new Money(new BigDecimal("1.00"), Currency.USD), UUID.randomUUID(), null))
+		Money oneDollar = new Money(new BigDecimal("1.00"), Currency.USD);
+		assertThatThrownBy(() -> postTransfer.post(source, destination, oneDollar, oneDollar, UUID.randomUUID(), null))
 			.isInstanceOf(CurrencyMismatchException.class);
-		assertThatThrownBy(() -> postTransfer.post(source, destination, pyg("5"), UUID.randomUUID(), null))
+		assertThatThrownBy(() -> postTransfer.post(source, destination, pyg("5"), pyg("5"), UUID.randomUUID(), null))
 			.isInstanceOf(CurrencyMismatchException.class);
 
 		assertThat(fixtures.balance(source)).isEqualByComparingTo("1000");
@@ -171,7 +233,7 @@ class PostTransferTest {
 	void unknownAccountIsNotFound() {
 		UUID source = new LedgerFixtures(jdbc).accountWithBalance(ANA, "PYG", "1000");
 
-		assertThatThrownBy(() -> postTransfer.post(source, UUID.randomUUID(), pyg("5"), UUID.randomUUID(), null))
+		assertThatThrownBy(() -> postTransfer.post(source, UUID.randomUUID(), pyg("5"), pyg("5"), UUID.randomUUID(), null))
 			.isInstanceOf(AccountNotFoundException.class);
 	}
 
@@ -181,9 +243,9 @@ class PostTransferTest {
 		UUID source = new LedgerFixtures(jdbc).accountWithBalance(ANA, "PYG", "1000");
 		UUID other = new LedgerFixtures(jdbc).account(CARLOS, "PYG");
 
-		assertThatThrownBy(() -> postTransfer.post(source, source, pyg("5"), UUID.randomUUID(), null))
+		assertThatThrownBy(() -> postTransfer.post(source, source, pyg("5"), pyg("5"), UUID.randomUUID(), null))
 			.isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> postTransfer.post(source, other, pyg("0"), UUID.randomUUID(), null))
+		assertThatThrownBy(() -> postTransfer.post(source, other, pyg("0"), pyg("0"), UUID.randomUUID(), null))
 			.isInstanceOf(py.bancoprueba.banking.accounts.domain.exception.InvalidMoneyException.class);
 	}
 
@@ -198,7 +260,7 @@ class PostTransferTest {
 		// ...and somebody else changes it before this transaction takes the lock.
 		jdbc.update("UPDATE accounts.tbq_accounts SET balance = 10 WHERE id = ?", source.toString());
 
-		assertThatThrownBy(() -> postTransfer.post(source, destination, pyg("500"), UUID.randomUUID(), null))
+		assertThatThrownBy(() -> postTransfer.post(source, destination, pyg("500"), pyg("500"), UUID.randomUUID(), null))
 			.isInstanceOf(InsufficientFundsException.class);
 		assertThat(fixtures.balance(source)).isEqualByComparingTo("10");
 	}
@@ -213,7 +275,7 @@ class PostTransferTest {
 
 		boolean markedAfterInsufficientFunds = inCallerTransaction.execute(status -> {
 			try {
-				postTransfer.post(source, destination, pyg("11"), UUID.randomUUID(), null);
+				postTransfer.post(source, destination, pyg("11"), pyg("11"), UUID.randomUUID(), null);
 			}
 			catch (InsufficientFundsException expected) {
 				// the caller records the rejection and keeps going
@@ -224,7 +286,7 @@ class PostTransferTest {
 
 		boolean markedAfterUnexpectedError = inCallerTransaction.execute(status -> {
 			try {
-				postTransfer.post(source, UUID.randomUUID(), pyg("1"), UUID.randomUUID(), null);
+				postTransfer.post(source, UUID.randomUUID(), pyg("1"), pyg("1"), UUID.randomUUID(), null);
 			}
 			catch (AccountNotFoundException expected) {
 				// control: an unexpected exception does mark the transaction

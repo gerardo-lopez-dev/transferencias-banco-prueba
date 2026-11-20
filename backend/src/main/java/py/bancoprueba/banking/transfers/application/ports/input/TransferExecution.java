@@ -166,7 +166,7 @@ public class TransferExecution {
 
 		// (i) the money moves (accounts locks both rows in ascending id order); no funds is a rejection, not a rollback
 		try {
-			postTransfer.post(source.id(), destination.orElseThrow().id(), amount, pending.id(),
+			postTransfer.post(source.id(), destination.orElseThrow().id(), amount, amount, pending.id(),
 					command.description());
 		}
 		catch (InsufficientFundsException e) {

@@ -128,7 +128,7 @@ class LedgerSentinelTest {
 		assertThat(completed.sourceMaskedNumber()).isEqualTo("****1234");
 		assertThat(transfers.stored(transfer.id())).isEqualTo(transfer);
 		assertThat(idempotency.size()).isEqualTo(1);
-		verify(postTransfer).post(SOURCE_ID, DESTINATION_ID, pyg("1500000"), transfer.id(), "Alquiler");
+		verify(postTransfer).post(SOURCE_ID, DESTINATION_ID, pyg("1500000"), pyg("1500000"), transfer.id(), "Alquiler");
 		assertThat(calls).containsExactly("lock", "add");
 		assertThat(dailyUsage.total()).isEqualTo(pyg("1500000"));
 		verify(audit).completed(transfer);
@@ -145,7 +145,7 @@ class LedgerSentinelTest {
 
 	@Test
 	void theLockOfTheDayIsTakenBeforeTheAccountsAreTouched() {
-		when(postTransfer.post(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+		when(postTransfer.post(any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
 			calls.add("post");
 			return null;
 		});
@@ -250,7 +250,7 @@ class LedgerSentinelTest {
 
 	@Test
 	void insufficientFundsIsRejectedAndDoesNotAddToTheLimit() {
-		when(postTransfer.post(any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
+		when(postTransfer.post(any(), any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
 
 		Transfer transfer = rejected(sentinel.transfer(command("100", null)), RejectionReason.INSUFFICIENT_FUNDS);
 
@@ -316,7 +316,7 @@ class LedgerSentinelTest {
 		TransferResult second = sentinel.transfer(command);
 
 		assertThat(second).isEqualTo(first);
-		verify(postTransfer).post(any(), any(), any(), any(), any());
+		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
 		verify(audit).completed(any());
 		assertThat(dailyUsage.total()).isEqualTo(pyg("1500000"));
 		assertThat(transfers.count()).isEqualTo(1);
@@ -330,19 +330,19 @@ class LedgerSentinelTest {
 		TransferResult second = sentinel.transfer(command(key, "1500000.00", null));
 
 		assertThat(second).isInstanceOf(TransferResult.Completed.class);
-		verify(postTransfer).post(any(), any(), any(), any(), any());
+		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
 	}
 
 	@Test
 	void repeatedRejectionReturnsTheSameRejectionAndTransferId() {
-		when(postTransfer.post(any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
+		when(postTransfer.post(any(), any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
 		TransferCommand command = command("100", null);
 		TransferResult.Rejected first = (TransferResult.Rejected) sentinel.transfer(command);
 
 		TransferResult second = sentinel.transfer(command);
 
 		assertThat(second).isEqualTo(first);
-		verify(postTransfer).post(any(), any(), any(), any(), any());
+		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
 		verify(audit).rejected(any());
 		assertThat(transfers.count()).isEqualTo(1);
 	}
@@ -355,7 +355,7 @@ class LedgerSentinelTest {
 		TransferResult second = sentinel.transfer(command(key, "200", null));
 
 		assertThat(second).isInstanceOf(TransferResult.KeyReused.class);
-		verify(postTransfer).post(any(), any(), any(), any(), any());
+		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
 		assertThat(transfers.count()).isEqualTo(1);
 	}
 
@@ -392,7 +392,7 @@ class LedgerSentinelTest {
 		TransferResult second = sentinel.transfer(command(key, "100", null));
 
 		assertThat(second).isEqualTo(first);
-		verify(postTransfer).post(any(), any(), any(), any(), any());
+		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
 		verify(audit).completed(any());
 		assertThat(dailyUsage.total()).isEqualTo(pyg("100"));
 	}
@@ -412,7 +412,7 @@ class LedgerSentinelTest {
 
 	@Test
 	void metricsCountARejectionWithItsReason() {
-		when(postTransfer.post(any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
+		when(postTransfer.post(any(), any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
 
 		sentinel.transfer(command("100", null));
 
@@ -437,7 +437,7 @@ class LedgerSentinelTest {
 
 	@Test
 	void aRejectedTransferAndAReplayAppendNoOutboxEvent() {
-		when(postTransfer.post(any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
+		when(postTransfer.post(any(), any(), any(), any(), any(), any())).thenThrow(new InsufficientFundsException());
 		IdempotencyKey key = key();
 
 		sentinel.transfer(command(key, "1500000", null));
@@ -459,7 +459,7 @@ class LedgerSentinelTest {
 			.isInstanceOf(DuplicateIdempotencyKeyException.class);
 
 		// It never got to the rules, the lock, the debit or the audit.
-		verify(postTransfer, times(1)).post(any(), any(), any(), any(), any());
+		verify(postTransfer, times(1)).post(any(), any(), any(), any(), any(), any());
 		verify(audit, times(1)).completed(any());
 	}
 
