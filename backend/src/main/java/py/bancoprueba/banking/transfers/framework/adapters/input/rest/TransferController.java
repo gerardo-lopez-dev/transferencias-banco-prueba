@@ -22,12 +22,16 @@ import py.bancoprueba.banking.accounts.domain.vo.PageRequest;
 import py.bancoprueba.banking.shared.framework.security.CurrentCustomer;
 import py.bancoprueba.banking.transfers.application.usecases.GetCustomerTransferUseCase;
 import py.bancoprueba.banking.transfers.application.usecases.ListCustomerTransfersUseCase;
+import py.bancoprueba.banking.transfers.application.usecases.QuoteResult;
+import py.bancoprueba.banking.transfers.application.usecases.QuoteTransferUseCase;
 import py.bancoprueba.banking.transfers.application.usecases.TransferMoneyUseCase;
 import py.bancoprueba.banking.transfers.application.usecases.TransferResult;
 import py.bancoprueba.banking.transfers.domain.exception.IdempotencyKeyMissingException;
 import py.bancoprueba.banking.transfers.domain.vo.IdempotencyKey;
+import py.bancoprueba.banking.transfers.framework.adapters.input.rest.request.TransferQuoteRequest;
 import py.bancoprueba.banking.transfers.framework.adapters.input.rest.request.TransferRequest;
 import py.bancoprueba.banking.transfers.framework.adapters.input.rest.response.TransferPageResponse;
+import py.bancoprueba.banking.transfers.framework.adapters.input.rest.response.TransferQuoteResponse;
 import py.bancoprueba.banking.transfers.framework.adapters.input.rest.response.TransferResponse;
 
 /** Only translates HTTP to the use case and back: the rules live in the application hexagon. */
@@ -39,13 +43,16 @@ class TransferController {
 
 	private final TransferMoneyUseCase transferMoney;
 
+	private final QuoteTransferUseCase quoteTransfer;
+
 	private final ListCustomerTransfersUseCase listTransfers;
 
 	private final GetCustomerTransferUseCase getTransfer;
 
-	TransferController(TransferMoneyUseCase transferMoney, ListCustomerTransfersUseCase listTransfers,
-			GetCustomerTransferUseCase getTransfer) {
+	TransferController(TransferMoneyUseCase transferMoney, QuoteTransferUseCase quoteTransfer,
+			ListCustomerTransfersUseCase listTransfers, GetCustomerTransferUseCase getTransfer) {
 		this.transferMoney = transferMoney;
+		this.quoteTransfer = quoteTransfer;
 		this.listTransfers = listTransfers;
 		this.getTransfer = getTransfer;
 	}
@@ -76,6 +83,15 @@ class TransferController {
 			case TransferResult.Rejected rejected ->
 				throw new TransferRejectedException(rejected.transfer().rejectionReason(), rejected.transfer().id());
 			case TransferResult.KeyReused reused -> throw new IdempotencyKeyReusedException();
+		};
+	}
+
+	/** Read only: it writes nothing and needs no idempotency key. A rejection carries no transfer id. */
+	@PostMapping("/quote")
+	TransferQuoteResponse quote(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody TransferQuoteRequest request) {
+		return switch (quoteTransfer.quote(request.toCommand(CurrentCustomer.id(jwt)))) {
+			case QuoteResult.Priced priced -> TransferQuoteResponse.from(priced);
+			case QuoteResult.Refused refused -> throw new TransferRejectedException(refused.reason(), null);
 		};
 	}
 

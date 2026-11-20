@@ -52,9 +52,9 @@ class PostReversalTest {
 		UUID source = fixtures.accountWithBalance(ANA, "PYG", "1000000");
 		UUID destination = fixtures.accountWithBalance(CARLOS, "PYG", "500000");
 		UUID transferId = UUID.randomUUID();
-		postTransfer.post(source, destination, pyg("300000"), transferId, null);
+		postTransfer.post(source, destination, pyg("300000"), pyg("300000"), transferId, null);
 
-		PostingResult reversal = postTransfer.postReversal(source, destination, pyg("300000"), transferId);
+		PostingResult reversal = postTransfer.postReversal(source, destination, pyg("300000"), pyg("300000"), transferId);
 
 		assertThat(fixtures.balance(source)).isEqualByComparingTo("1000000");
 		assertThat(fixtures.balance(destination)).isEqualByComparingTo("500000");
@@ -83,7 +83,7 @@ class PostReversalTest {
 		UUID source = fixtures.accountWithBalance(ANA, "PYG", "1000");
 		UUID destination = fixtures.accountWithBalance(CARLOS, "PYG", "299999");
 
-		assertThatThrownBy(() -> postTransfer.postReversal(source, destination, pyg("300000"), UUID.randomUUID()))
+		assertThatThrownBy(() -> postTransfer.postReversal(source, destination, pyg("300000"), pyg("300000"), UUID.randomUUID()))
 			.isInstanceOf(InsufficientFundsException.class);
 
 		assertThat(fixtures.balance(source)).isEqualByComparingTo("1000");
@@ -99,7 +99,7 @@ class PostReversalTest {
 		UUID source = fixtures.account(ANA, "PYG", LedgerFixtures.randomNumber(), "0", "INACTIVE");
 		UUID destination = fixtures.account(CARLOS, "PYG", LedgerFixtures.randomNumber(), "300000", "INACTIVE");
 
-		postTransfer.postReversal(source, destination, pyg("300000"), UUID.randomUUID());
+		postTransfer.postReversal(source, destination, pyg("300000"), pyg("300000"), UUID.randomUUID());
 
 		assertThat(fixtures.balance(source)).isEqualByComparingTo("300000");
 		assertThat(fixtures.balance(destination)).isEqualByComparingTo("0");
@@ -112,7 +112,7 @@ class PostReversalTest {
 		UUID source = fixtures.accountWithBalance(ANA, "USD", "10.00");
 		UUID destination = fixtures.accountWithBalance(CARLOS, "USD", "0.75");
 
-		postTransfer.postReversal(source, destination, new Money(new BigDecimal("0.75"), Currency.USD), UUID.randomUUID());
+		postTransfer.postReversal(source, destination, new Money(new BigDecimal("0.75"), Currency.USD), new Money(new BigDecimal("0.75"), Currency.USD), UUID.randomUUID());
 
 		assertThat(fixtures.balance(source)).isEqualByComparingTo("10.75");
 		assertThat(fixtures.balance(destination)).isEqualByComparingTo("0.00");

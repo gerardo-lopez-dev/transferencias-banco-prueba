@@ -5,9 +5,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,8 +62,8 @@ public class HandleTransferEventInputPort implements HandleTransferEventUseCase 
 		switch (event.type()) {
 			case TRANSFER_COMPLETED -> {
 				if (receiver != null) {
-					notifications.insert(Notification.received(receiver, event.eventId(), event.currency(),
-							event.amount(), event.sourceMaskedNumber(), now));
+					notifications.insert(Notification.received(receiver, event.eventId(),
+							event.receivedCurrency(), event.receivedAmount(), event.sourceMaskedNumber(), now));
 				}
 				if (sender != null) {
 					notifications.insert(Notification.sent(sender, event.eventId(), event.currency(), event.amount(),
@@ -73,9 +71,14 @@ public class HandleTransferEventInputPort implements HandleTransferEventUseCase 
 				}
 			}
 			case TRANSFER_REVERSED -> {
-				for (UUID customer : Stream.of(sender, receiver).filter(Objects::nonNull).toList()) {
-					notifications.insert(Notification.reversed(customer, event.eventId(), event.currency(),
+				// Each owner sees the amount in the currency of their own account.
+				if (sender != null) {
+					notifications.insert(Notification.reversed(sender, event.eventId(), event.currency(),
 							event.amount(), event.sourceMaskedNumber(), event.destinationMaskedNumber(), now));
+				}
+				if (receiver != null) {
+					notifications.insert(Notification.reversed(receiver, event.eventId(), event.receivedCurrency(),
+							event.receivedAmount(), event.sourceMaskedNumber(), event.destinationMaskedNumber(), now));
 				}
 			}
 		}

@@ -124,6 +124,10 @@ class TransferQueryControllerTest {
 			.andExpect(jsonPath("$.items[0].status").value("RECHAZADA"))
 			.andExpect(jsonPath("$.items[0].rejectionReason").value("INSUFFICIENT_FUNDS"))
 			.andExpect(jsonPath("$.items[0].completedAt").isEmpty())
+			.andExpect(jsonPath("$.items[0].creditedAmount").isEmpty())
+			.andExpect(jsonPath("$.items[0].creditedCurrency").isEmpty())
+			.andExpect(jsonPath("$.items[0].exchangeRate").isEmpty())
+			.andExpect(jsonPath("$.items[0].rateSide").isEmpty())
 			.andExpect(jsonPath("$.items[1].id").value(completed.id().toString()))
 			.andExpect(jsonPath("$.items[1].status").value("COMPLETADA"))
 			.andExpect(jsonPath("$.items[1].rejectionReason").isEmpty())
@@ -132,9 +136,32 @@ class TransferQueryControllerTest {
 			.andExpect(jsonPath("$.items[1].sourceMaskedNumber").value("****" + source.number().substring(6)))
 			.andExpect(jsonPath("$.items[1].destinationMaskedNumber").value("****" + destination.number().substring(6)))
 			.andExpect(jsonPath("$.items[1].amount").value("1500000"))
+			.andExpect(jsonPath("$.items[1].creditedAmount").value("1500000"))
+			.andExpect(jsonPath("$.items[1].creditedCurrency").value("PYG"))
+			.andExpect(jsonPath("$.items[1].exchangeRate").isEmpty())
+			.andExpect(jsonPath("$.items[1].rateSide").isEmpty())
 			.andReturn().getResponse().getContentAsString();
 
 		assertThat(body).doesNotContain(source.number()).doesNotContain(destination.number());
+	}
+
+	@Test
+	void aConvertedTransferShowsWhatWasCreditedAndTheRateInTheListAndInTheDetail() throws Exception {
+		Account usd = db.account(other, "USD", "0.00");
+		Transfer converted = transfer(customer, source, usd.number(), "1500000");
+
+		get("/api/v1/transfers", token).andExpect(status().isOk())
+			.andExpect(conformsToContract())
+			.andExpect(jsonPath("$.items[0].id").value(converted.id().toString()))
+			.andExpect(jsonPath("$.items[0].amount").value("1500000"))
+			.andExpect(jsonPath("$.items[0].creditedAmount").value("202.70"))
+			.andExpect(jsonPath("$.items[0].creditedCurrency").value("USD"))
+			.andExpect(jsonPath("$.items[0].exchangeRate").value("7400"))
+			.andExpect(jsonPath("$.items[0].rateSide").value("SELL"));
+		get("/api/v1/transfers/" + converted.id(), token).andExpect(status().isOk())
+			.andExpect(conformsToContract())
+			.andExpect(jsonPath("$.creditedAmount").value("202.70"))
+			.andExpect(jsonPath("$.exchangeRate").value("7400"));
 	}
 
 	@Test

@@ -13,6 +13,8 @@ import py.bancoprueba.banking.accounts.domain.vo.Currency;
 import py.bancoprueba.banking.accounts.domain.vo.Money;
 import py.bancoprueba.banking.transfers.domain.exception.InvalidTransferException;
 import py.bancoprueba.banking.transfers.domain.exception.InvalidTransferTransitionException;
+import py.bancoprueba.banking.transfers.domain.vo.Conversion;
+import py.bancoprueba.banking.transfers.domain.vo.ExchangeRate;
 import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
 import py.bancoprueba.banking.transfers.domain.vo.TransferStatus;
 
@@ -103,7 +105,7 @@ class TransferTest {
 		for (RejectionReason reason : RejectionReason.values()) {
 			assertThat(pending().reject(reason).rejectionReason()).isEqualTo(reason);
 		}
-		assertThat(RejectionReason.values()).hasSize(7);
+		assertThat(RejectionReason.values()).hasSize(9);
 	}
 
 	@Test
@@ -122,9 +124,77 @@ class TransferTest {
 				new Money(BigDecimal.ZERO, Currency.PYG), null, CREATED)).isInstanceOf(InvalidTransferException.class);
 	}
 
+	private static final ExchangeRate RATE = new ExchangeRate(UUID.randomUUID(), new BigDecimal("7300"),
+			new BigDecimal("7400"), CREATED);
+
+	private static Conversion conversion() {
+		return RATE.convert(new Money(new BigDecimal("1500000"), Currency.PYG), Currency.USD);
+	}
+
+	private static Transfer withConversion(Transfer base, TransferStatus status, Instant completedAt, Conversion conversion) {
+		return new Transfer(base.id(), base.customerId(), base.sourceAccountId(), base.destinationAccountId(),
+				base.destinationLast4(), base.amount(), base.description(), status, null, base.createdAt(), completedAt,
+				null, null, null, conversion);
+	}
+
+	@Test
+	void completesWithAConversion() {
+		Conversion conversion = conversion();
+
+		Transfer completed = pending().complete(DONE, conversion);
+
+		assertThat(completed.status()).isEqualTo(TransferStatus.COMPLETADA);
+		assertThat(completed.conversion()).isEqualTo(conversion);
+		assertThat(completed.credited()).isEqualTo(new Money(new BigDecimal("202.70"), Currency.USD));
+	}
+
+	@Test
+	void reverseKeepsTheConversion() {
+		Conversion conversion = conversion();
+
+		Transfer reversed = pending().complete(DONE, conversion)
+			.reverse(DONE, "operador1", null, java.time.Duration.ofHours(24));
+
+		assertThat(reversed.conversion()).isEqualTo(conversion);
+		assertThat(reversed.credited()).isEqualTo(conversion.credited());
+	}
+
+	@Test
+	void creditedIsTheAmountWhenThereIsNoConversion() {
+		Transfer completed = pending().complete(DONE);
+
+		assertThat(completed.conversion()).isNull();
+		assertThat(completed.credited()).isEqualTo(completed.amount());
+	}
+
+	@Test
+	void aConversionOnlyExistsInCompletedOrReversedTransfers() {
+		Transfer base = pending();
+
+		assertThatThrownBy(() -> withConversion(base, TransferStatus.PENDIENTE, null, conversion()))
+			.isInstanceOf(InvalidTransferException.class);
+		assertThatThrownBy(() -> new Transfer(base.id(), base.customerId(), base.sourceAccountId(),
+				base.destinationAccountId(), base.destinationLast4(), base.amount(), base.description(),
+				TransferStatus.RECHAZADA, RejectionReason.INSUFFICIENT_FUNDS, base.createdAt(), null, null, null, null,
+				conversion())).isInstanceOf(InvalidTransferException.class);
+	}
+
+	@Test
+	void aConversionMustBeInAnotherCurrencyAndAboveZero() {
+		Transfer base = pending();
+		Conversion sameCurrency = new Conversion(UUID.randomUUID(), new BigDecimal("1"),
+				py.bancoprueba.banking.transfers.domain.vo.RateSide.BUY, new Money(BigDecimal.TEN, Currency.PYG));
+		Conversion zero = RATE.convert(new Money(BigDecimal.ONE, Currency.PYG), Currency.USD);
+
+		assertThatThrownBy(() -> withConversion(base, TransferStatus.COMPLETADA, DONE, sameCurrency))
+			.isInstanceOf(InvalidTransferException.class);
+		assertThatThrownBy(() -> withConversion(base, TransferStatus.COMPLETADA, DONE, zero))
+			.isInstanceOf(InvalidTransferException.class);
+	}
+
 	private static Transfer withStatus(Transfer base, TransferStatus status, RejectionReason reason, Instant completedAt) {
 		return new Transfer(base.id(), base.customerId(), base.sourceAccountId(), base.destinationAccountId(),
-				base.destinationLast4(), base.amount(), base.description(), status, reason, base.createdAt(), completedAt, null, null, null);
+				base.destinationLast4(), base.amount(), base.description(), status, reason, base.createdAt(), completedAt, null, null, null, null);
 	}
 
 }
