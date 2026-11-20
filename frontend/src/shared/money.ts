@@ -21,6 +21,15 @@ export function formatMoney(amount: string, currency: Currency): string {
   return formatter.format(amount)
 }
 
+/** Formats an exchange rate received as text (`"7400"`, `"7300.5"`) the same way: es-PY, no `number` involved. */
+export function formatRate(rate: string): string {
+  const formatter = new Intl.NumberFormat('es-PY', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 6,
+  }) as unknown as TextNumberFormat
+  return formatter.format(rate)
+}
+
 /**
  * Validates and normalises an amount typed by the user, always as text (CONSTITUTION VI-bis.2):
  * it never goes through `number`. Returns the API format (`1500000`, `10.50`) or `null` if invalid.
@@ -50,8 +59,3 @@ export function normalizeAmount(input: string, currency: Currency): string | nul
 
 /** Daily transfer limit per customer and currency (mirrors the backend default, ADR-032). */
 export const DAILY_LIMIT: Record<Currency, string> = { PYG: '20000000', USD: '3000.00' }
-
-/** Masks a full account number the way the API does: `****` + last four digits. */
-export function maskNumber(accountNumber: string): string {
-  return `****${accountNumber.slice(-4)}`
-}

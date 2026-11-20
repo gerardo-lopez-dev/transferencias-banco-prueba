@@ -8,6 +8,7 @@ import { messageForRejection } from '../../shared/errors'
 import { formatMoney } from '../../shared/money'
 import { useTransferDetail } from './api'
 import { ErrorAlert, StatusBadge } from './parts'
+import { creditedLabel, rateLabel } from './view'
 
 function BackLink() {
   return (
@@ -49,6 +50,8 @@ export function TransferDetailPage() {
   }
 
   const t = transfer.data
+  const credited = creditedLabel(t)
+  const rate = rateLabel(t)
   return (
     <section className="space-y-4">
       <BackLink />
@@ -61,6 +64,18 @@ export function TransferDetailPage() {
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">Moneda</dt>
             <dd>{t.currency}</dd>
+            {credited && (
+              <>
+                <dt className="text-muted-foreground">Monto acreditado</dt>
+                <dd className="tabular-nums">{credited}</dd>
+              </>
+            )}
+            {rate && (
+              <>
+                <dt className="text-muted-foreground">Tipo de cambio</dt>
+                <dd>{rate}</dd>
+              </>
+            )}
             <dt className="text-muted-foreground">Origen</dt>
             <dd className="font-mono">{t.sourceMaskedNumber}</dd>
             <dt className="text-muted-foreground">Destino</dt>

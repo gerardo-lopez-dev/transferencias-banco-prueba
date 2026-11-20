@@ -85,6 +85,70 @@ describe('MyTransfersPage', () => {
     expect(within(cards[0]!).getByRole('link')).toHaveAttribute('href', `/transferencias/${completed.id}`)
   })
 
+  it('shows both amounts on a cross-currency row and card, and only the sent amount otherwise', async () => {
+    const cross = {
+      ...completed,
+      id: 't4',
+      amount: '1500000',
+      creditedAmount: '202.70',
+      creditedCurrency: 'USD',
+      exchangeRate: '7400',
+      rateSide: 'SELL',
+    }
+    server.use(http.get(url('/api/v1/transfers'), () => HttpResponse.json(page([cross, completed]))))
+    renderPages()
+
+    const rows = await screen.findAllByTestId('transfer-row')
+    expect(text(rows[0]!)).toContain('PYG 1.500.000 → USD 202,70')
+    expect(text(rows[1]!)).toContain('PYG 500.000')
+    expect(text(rows[1]!)).not.toContain('→ USD')
+    const cards = within(screen.getByTestId('transfer-cards')).getAllByTestId('transfer-card')
+    expect(text(cards[0]!)).toContain('PYG 1.500.000 → USD 202,70')
+  })
+
+  it('shows the credited amount and the rate with its side in the detail', async () => {
+    const cross = {
+      ...completed,
+      id: 't4',
+      amount: '1500000',
+      creditedAmount: '202.70',
+      creditedCurrency: 'USD',
+      exchangeRate: '7400',
+      rateSide: 'SELL',
+    }
+    server.use(http.get(url('/api/v1/transfers/t4'), () => HttpResponse.json(cross)))
+    renderPages('/transferencias/t4')
+    expect(await screen.findByText('Tipo de cambio')).toBeInTheDocument()
+    expect(screen.getByText('7.400 (venta)')).toBeInTheDocument()
+    expect(screen.getByText('Monto acreditado')).toBeInTheDocument()
+    expect(text(screen.getByText('Monto acreditado').nextElementSibling as HTMLElement)).toBe('USD 202,70')
+  })
+
+  it('labels a BUY rate as compra and hides the rate rows in the same currency', async () => {
+    server.use(
+      http.get(url('/api/v1/transfers/t4'), () =>
+        HttpResponse.json({
+          ...completed,
+          id: 't4',
+          currency: 'USD',
+          amount: '100.00',
+          creditedAmount: '730000',
+          creditedCurrency: 'PYG',
+          exchangeRate: '7300',
+          rateSide: 'BUY',
+        }),
+      ),
+      http.get(url('/api/v1/transfers/t1'), () => HttpResponse.json(completed)),
+    )
+    const first = renderPages('/transferencias/t4')
+    expect(await screen.findByText('7.300 (compra)')).toBeInTheDocument()
+    first.unmount()
+    renderPages('/transferencias/t1')
+    await screen.findByText('Alquiler')
+    expect(screen.queryByText('Tipo de cambio')).not.toBeInTheDocument()
+    expect(screen.queryByText('Monto acreditado')).not.toBeInTheDocument()
+  })
+
   it('shows the empty message', async () => {
     server.use(http.get(url('/api/v1/transfers'), () => HttpResponse.json(page([]))))
     renderPages()

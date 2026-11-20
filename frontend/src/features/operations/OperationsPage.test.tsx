@@ -99,6 +99,33 @@ describe('OperationsPage', () => {
     expect(bodies).toEqual([''])
   })
 
+  it('shows both amounts on a cross-currency row and card', async () => {
+    const cross = { ...open, id: 't5', amount: '1500000', creditedAmount: '202.70', creditedCurrency: 'USD', exchangeRate: '7400', rateSide: 'SELL' }
+    mockList([cross, open])
+    render()
+    const rows = await screen.findAllByTestId('operation-row')
+    expect(rows[0]!).toHaveTextContent('PYG 1.500.000 → USD 202,70')
+    expect(rows[1]!).toHaveTextContent('PYG 500.000')
+    expect(rows[1]!).not.toHaveTextContent('→ USD')
+    expect(screen.getAllByTestId('operation-card')[0]!).toHaveTextContent('PYG 1.500.000 → USD 202,70')
+  })
+
+  it('the reversal confirmation says what is debited from the destination and returned to the source', async () => {
+    const cross = { ...open, amount: '1500000', creditedAmount: '202.70', creditedCurrency: 'USD', exchangeRate: '7400', rateSide: 'SELL' }
+    mockList([cross])
+    render()
+    const dialog = await openDialog()
+    expect(dialog).toHaveTextContent('Se debitan USD 202,70 de la cuenta de destino y se devuelven PYG 1.500.000 a la de origen.')
+  })
+
+  it('the reversal confirmation of a same-currency transfer is unchanged', async () => {
+    mockList([open])
+    render()
+    const dialog = await openDialog()
+    expect(dialog).toHaveTextContent('PYG 500.000 de ****1234 a ****4321. Se devuelve el dinero a la cuenta de origen.')
+    expect(dialog).not.toHaveTextContent('Se debitan')
+  })
+
   it('shows the empty message', async () => {
     mockList([])
     render()

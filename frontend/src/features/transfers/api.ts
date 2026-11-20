@@ -1,9 +1,16 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type Transfer, type TransferPage, type TransferRequest } from '../../api/client'
+import {
+  api,
+  type Transfer,
+  type TransferPage,
+  type TransferQuote,
+  type TransferQuoteRequest,
+  type TransferRequest,
+} from '../../api/client'
 import { ACCOUNTS_KEY } from '../accounts/api'
 import { NOTIFICATIONS_KEY } from '../notifications/api'
 
-export type { Transfer, TransferPage, TransferRequest }
+export type { Transfer, TransferPage, TransferQuote, TransferQuoteRequest, TransferRequest }
 
 export const TRANSFERS_KEY = ['transfers'] as const
 export const TRANSFERS_PAGE_SIZE = 10
@@ -49,6 +56,18 @@ export function createTransfer({ key, body }: TransferAttempt): Promise<Transfer
     headers: { 'Idempotency-Key': key },
     signal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS),
   })
+}
+
+/** POST /api/v1/transfers/quote: estimate of what would be credited. Writes nothing, so it needs no idempotency key. */
+export function quoteTransfer(body: TransferQuoteRequest): Promise<TransferQuote> {
+  return api.post<TransferQuote>('/api/v1/transfers/quote', body, {
+    signal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS),
+  })
+}
+
+/** Quote request as a mutation (it is a POST): never retried automatically. */
+export function useQuoteTransfer() {
+  return useMutation({ mutationFn: quoteTransfer, retry: false })
 }
 
 /**
