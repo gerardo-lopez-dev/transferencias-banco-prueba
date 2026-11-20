@@ -235,6 +235,36 @@ describe('TransferPage', () => {
     expect(calls).toBe(1)
   })
 
+  it('shows what arrived after a cross-currency transfer, and nothing extra in the same currency', async () => {
+    const cross = {
+      ...completed,
+      creditedAmount: '202.70',
+      creditedCurrency: 'USD',
+      exchangeRate: '7400',
+      rateSide: 'SELL',
+    }
+    setup(() => HttpResponse.json(cross, { status: 201 }))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await continueAndConfirm(user)
+
+    expect(await screen.findByText('Llegaron USD 202,70 (tipo 7.400)')).toBeInTheDocument()
+  })
+
+  it('does not show "Llegaron" when the transfer stayed in one currency', async () => {
+    setup(() => HttpResponse.json({ ...completed, exchangeRate: null, rateSide: null }, { status: 201 }))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await continueAndConfirm(user)
+
+    await screen.findByText('Transferencia realizada')
+    expect(screen.queryByText(/Llegaron/)).not.toBeInTheDocument()
+  })
+
   it('sends the transfer with its own Idempotency-Key after a quote (the quote carries none)', async () => {
     const sent = setup(() => HttpResponse.json(completed, { status: 201 }))
     let quoteKey: string | null = 'unset'

@@ -2,10 +2,9 @@ import { Link, useNavigate } from 'react-router'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime } from '../../shared/dates'
-import { formatMoney } from '../../shared/money'
 import { useTransfers, type Transfer } from './api'
 import { ErrorAlert, Pagination, StatusBadge } from './parts'
-import { statusNote, usePageParam } from './view'
+import { statusNote, transferAmountLabel, usePageParam } from './view'
 
 function TransferRow({ transfer }: { transfer: Transfer }) {
   const navigate = useNavigate()
@@ -25,8 +24,8 @@ function TransferRow({ transfer }: { transfer: Transfer }) {
       <TableCell className="font-mono whitespace-nowrap">
         {transfer.sourceMaskedNumber} → {transfer.destinationMaskedNumber}
       </TableCell>
-      <TableCell className="text-right whitespace-nowrap tabular-nums">
-        {formatMoney(transfer.amount, transfer.currency)}
+      <TableCell className="text-right whitespace-normal tabular-nums">
+        {transferAmountLabel(transfer)}
       </TableCell>
       <TableCell>
         <StatusBadge status={transfer.status} />
@@ -42,7 +41,7 @@ function TransferCard({ transfer }: { transfer: Transfer }) {
     <li data-testid="transfer-card" className="rounded-lg border bg-card p-4">
       <Link to={`/transferencias/${transfer.id}`} className="block space-y-2 break-words">
         <div className="flex items-start justify-between gap-2">
-          <span className="text-lg font-semibold tabular-nums">{formatMoney(transfer.amount, transfer.currency)}</span>
+          <span className="text-lg font-semibold tabular-nums">{transferAmountLabel(transfer)}</span>
           <StatusBadge status={transfer.status} />
         </div>
         <p className="text-sm text-muted-foreground">{formatDateTime(transfer.createdAt)}</p>

@@ -26,6 +26,7 @@ import { hasSpecificMessage, isUncertainOutcome, messageFor, transferErrorMessag
 import { DAILY_LIMIT, formatMoney, formatRate, normalizeAmount } from '../../shared/money'
 import { useAccounts, type Account } from '../accounts/api'
 import { useQuoteTransfer, useTransfer, type TransferAttempt, type TransferQuote } from './api'
+import { arrivedLabel } from './view'
 
 interface FormValues {
   sourceAccountId: string
@@ -174,6 +175,7 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
 
   if (transfer.isSuccess) {
     const done = transfer.data
+    const arrived = arrivedLabel(done)
     return (
       <Card>
         <CardHeader className="flex flex-row items-center gap-2">
@@ -182,6 +184,7 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-2xl font-semibold tabular-nums">{formatMoney(done.amount, done.currency)}</p>
+          {arrived && <p className="text-base">{arrived}</p>}
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted-foreground">Origen</dt>
             <dd className="font-mono">{done.sourceMaskedNumber}</dd>
