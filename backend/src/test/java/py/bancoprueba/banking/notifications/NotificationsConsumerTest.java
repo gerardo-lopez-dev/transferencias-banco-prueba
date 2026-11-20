@@ -39,6 +39,7 @@ import py.bancoprueba.banking.transfers.application.usecases.TransferMoneyUseCas
 import py.bancoprueba.banking.transfers.application.usecases.TransferResult;
 import py.bancoprueba.banking.transfers.domain.vo.IdempotencyKey;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The idempotent consumer (D5), through the real relay and the real event bus, against SQL Server. Delivery is
@@ -209,6 +210,66 @@ class NotificationsConsumerTest {
 		assertThat(outbox.messages(sender)).noneMatch(m -> m.contains(source.number()) || m.contains(destination.number()));
 		assertThat(outbox.messages(receiver)).noneMatch(m -> m.contains(source.number()) || m.contains(destination.number()));
 		assertThat(outbox.eventsOfTransfer(transferId)).hasSize(1);
+	}
+
+	/** A transfer of PYG 1.500.000 to a dollar account of another customer: credits USD 202,70 at the seed rate. */
+	private UUID crossCurrencyTransfer() {
+		Account pesos = db.account(sender, "PYG", "5000000");
+		Account dollars = db.account(receiver, "USD", "0.00");
+		TransferResult result = transferMoney.transfer(new TransferCommand(sender,
+				new IdempotencyKey(UUID.randomUUID()), pesos.id(), dollars.number(), "1500000", null));
+		UUID transferId = ((TransferResult.Completed) result).transfer().id();
+		crossSource = pesos;
+		crossDestination = dollars;
+		return transferId;
+	}
+
+	private Account crossSource;
+
+	private Account crossDestination;
+
+	@Test
+	void aCrossCurrencyTransferNotifiesTheReceiverInDollarsAndTheSenderInPesos() {
+		UUID eventId = outbox.eventId(crossCurrencyTransfer(), "TRANSFER_COMPLETED");
+		TransferEventMessage message = outbox.message(eventId);
+		assertThat(message.creditedAmount()).isEqualTo("202.70");
+		assertThat(message.creditedCurrency()).isEqualTo("USD");
+
+		handle.handle(message);
+
+		assertThat(outbox.messages(receiver)).containsExactly("Recibiste USD 202,70 de ****" + last4(crossSource) + ".");
+		assertThat(outbox.messages(sender)).containsExactly("Enviaste PYG 1.500.000 a ****" + last4(crossDestination) + ".");
+	}
+
+	@Test
+	void aCrossCurrencyReversalNotifiesEachOwnerInTheCurrencyOfTheirAccount() {
+		UUID transferId = crossCurrencyTransfer();
+		reverseTransfer.reverse(new ReverseTransferCommand(transferId, "operador1", null));
+		TransferEventMessage message = outbox.message(outbox.eventId(transferId, "TRANSFER_REVERSED"));
+
+		handle.handle(message);
+
+		String between = " entre ****" + last4(crossSource) + " y ****" + last4(crossDestination) + ".";
+		assertThat(outbox.messages(sender)).containsExactly("Se reversó la transferencia de PYG 1.500.000" + between);
+		assertThat(outbox.messages(receiver)).containsExactly("Se reversó la transferencia de USD 202,70" + between);
+	}
+
+	@Test
+	void anEventSavedBeforeTheChangeWithoutTheCreditedFieldsProducesTheNoticeOfBefore() {
+		UUID eventId = outbox.eventId(transfer("1500000"), "TRANSFER_COMPLETED");
+		ObjectNode old = (ObjectNode) json.readTree(json.writeValueAsString(outbox.message(eventId)));
+		old.remove("creditedAmount");
+		old.remove("creditedCurrency");
+
+		TransferEventMessage message = json.readValue(old.toString(), TransferEventMessage.class);
+		assertThat(message.creditedAmount()).isNull();
+		assertThat(message.creditedCurrency()).isNull();
+		handle.handle(message);
+
+		assertThat(outbox.messages(receiver))
+			.containsExactly("Recibiste PYG 1.500.000 de ****" + last4(source) + ".");
+		assertThat(outbox.messages(sender))
+			.containsExactly("Enviaste PYG 1.500.000 a ****" + last4(destination) + ".");
 	}
 
 }
