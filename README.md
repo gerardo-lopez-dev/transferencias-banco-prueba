@@ -497,7 +497,7 @@ Movimientos de prueba (HU-04.1): `****1234` trae 35, `****5678` 7, `****4321` 22
 cd backend && ./mvnw verify     # 781 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
 cd bff && npm test              # 78 pruebas
 cd frontend && npm test         # 161 pruebas
-./scripts/e2e-login.sh          # 94 chequeos de punta a punta contra el sistema real
+./scripts/e2e-login.sh          # 115 chequeos de punta a punta contra el sistema real
 ```
 Las **pruebas mínimas del enunciado** están en la tabla [Cómo cumple el enunciado](#cómo-cumple-el-enunciado): saldo insuficiente, idempotencia, concurrencia, reversa, acceso a cuenta ajena, enmascaramiento antes del LLM y pruebas del frontend. Las de integración nunca usan H2: corren contra SQL Server 2022 en Docker.
 
@@ -550,7 +550,7 @@ En este repositorio, cada historia se entregó en **un PR por componente** (back
 
 **Cómo se validó lo sugerido:**
 - **Antes de implementar:** cada plan lo **leyó y aprobó el autor**, y se contrastó con el enunciado y con la constitución del proyecto. Las citas de fuentes (OWASP, RFC, libros) se verificaron contra la versión oficial.
-- **Lógica y dinero:** pruebas automatizadas para cada requisito (656 en el backend, 56 en el BFF, 130 en el frontend y 94 chequeos e2e), contra **SQL Server real**, incluidas las pruebas mínimas del enunciado, concurrencia real con hilos y la evidencia de RA6 contra el sistema levantado.
+- **Lógica y dinero:** pruebas automatizadas para cada requisito (781 en el backend, 78 en el BFF, 161 en el frontend y 115 chequeos e2e), contra **SQL Server real**, incluidas las pruebas mínimas del enunciado, concurrencia real con hilos y la evidencia de RA6 contra el sistema levantado.
 - **Revisión de cada cambio:** el modelo de planificación revisó cada diff contra el diseño y la constitución, volvió a correr las pruebas y corrigió lo que encontró (por ejemplo, un problema de refresco de pantalla, un script de e2e que fallaba en silencio, o referencias a documentos que no estaban en este repositorio). El autor probó la aplicación a mano y autorizó cada commit.
 - **Seguridad y datos:** reglas verificadas por código y por pruebas (ArchUnit para las dependencias, enmascarado garantizado por tipos, ningún dato sensible en logs ni auditoría), más análisis estático (Semgrep) y de dependencias (Trivy) en cada cambio.
 
