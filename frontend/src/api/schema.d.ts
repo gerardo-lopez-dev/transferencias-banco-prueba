@@ -91,9 +91,29 @@ export interface paths {
         put?: never;
         /**
          * Transfer money from an account of the authenticated customer to any account
-         * @description Idempotent: the `Idempotency-Key` header is required and unique per customer. Repeating the same request (same key and same body) returns the original result (the same 201, or the same 422 with the same `transferId`) and never moves money twice. The same key with a different body is a 422 `IDEMPOTENCY_KEY_REUSED`. `destinationAccountNumber` is the full number typed by the customer; responses always show it masked. Business rejections (422) are recorded as a `RECHAZADA` transfer, whose id comes in `transferId`. Rejection codes: `INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`, `DESTINATION_NOT_FOUND`, `DESTINATION_INACTIVE`, `SAME_ACCOUNT`, `CURRENCY_MISMATCH`, `SOURCE_INACTIVE`. Other 422: `IDEMPOTENCY_KEY_REUSED`. Missing header: 400 `IDEMPOTENCY_KEY_MISSING`.
+         * @description Idempotent: the `Idempotency-Key` header is required and unique per customer. Repeating the same request (same key and same body) returns the original result (the same 201, or the same 422 with the same `transferId`) and never moves money twice. The same key with a different body is a 422 `IDEMPOTENCY_KEY_REUSED`. `destinationAccountNumber` is the full number typed by the customer; responses always show it masked. Business rejections (422) are recorded as a `RECHAZADA` transfer, whose id comes in `transferId`. Rejection codes: `INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`, `DESTINATION_NOT_FOUND`, `DESTINATION_INACTIVE`, `SAME_ACCOUNT`, `SOURCE_INACTIVE`, `EXCHANGE_RATE_UNAVAILABLE`, `AMOUNT_TOO_SMALL` (`CURRENCY_MISMATCH` only appears in transfers rejected before currency conversion existed). If the destination is in another currency, `amount` is in the source currency and the destination is credited the converted amount (`creditedAmount`, `exchangeRate`, `rateSide`). Other 422: `IDEMPOTENCY_KEY_REUSED`. Missing header: 400 `IDEMPOTENCY_KEY_MISSING`.
          */
         post: operations["createTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfers/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quote a transfer without executing it
+         * @description Read-only: writes nothing, moves no money and does not need an `Idempotency-Key`. Applies the same checks as `POST /api/v1/transfers` and, when the destination account is in another currency, converts the amount with the exchange rate in force now (`creditedAmount`, `exchangeRate`, `rateSide`). The quote is an estimate: the transfer uses the rate in force when it runs. In the same currency, `creditedAmount` equals `amount` and `exchangeRate` and `rateSide` are null. Business rejections (422) are not recorded and carry no `transferId`. Codes: `DESTINATION_NOT_FOUND`, `SAME_ACCOUNT`, `DESTINATION_INACTIVE`, `SOURCE_INACTIVE`, `EXCHANGE_RATE_UNAVAILABLE`, `AMOUNT_TOO_SMALL`. A source account that is not the customer's is a 404 `ACCOUNT_NOT_FOUND` (audited).
+         */
+        post: operations["quoteTransfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -291,6 +311,38 @@ export interface components {
             amount: string;
             description?: string;
         };
+        TransferQuoteRequest: {
+            /**
+             * Format: uuid
+             * @description Account of the authenticated customer that would be debited.
+             */
+            sourceAccountId: string;
+            /** @description Full number of the destination account (never logged, always returned masked). */
+            destinationAccountNumber: string;
+            /** @description Decimal amount as text (never a JSON number), in the currency of the source account (PYG 0 decimals, USD 2) and greater than zero. */
+            amount: string;
+        };
+        TransferQuote: {
+            destinationMaskedNumber: string;
+            /** @enum {string} */
+            destinationCurrency: "PYG" | "USD";
+            /** @description Amount to debit, in the currency of the source account. Text, never a JSON number. */
+            amount: string;
+            /**
+             * @description Currency of the source account.
+             * @enum {string}
+             */
+            currency: "PYG" | "USD";
+            /** @description Estimated amount credited, with the scale of the destination currency. Text, never a JSON number. */
+            creditedAmount: string;
+            /** @description PYG per 1 USD that would apply, as text without trailing zeros. Null in the same currency. */
+            exchangeRate: string | null;
+            /**
+             * @description Side of the bank's rate. Null in the same currency.
+             * @enum {string|null}
+             */
+            rateSide: "BUY" | "SELL" | null;
+        };
         Transfer: {
             /** Format: uuid */
             id: string;
@@ -307,7 +359,7 @@ export interface components {
              * @description Why the transfer was rejected; null unless the status is RECHAZADA.
              * @enum {string|null}
              */
-            rejectionReason: "INSUFFICIENT_FUNDS" | "DAILY_LIMIT_EXCEEDED" | "DESTINATION_NOT_FOUND" | "DESTINATION_INACTIVE" | "SAME_ACCOUNT" | "CURRENCY_MISMATCH" | "SOURCE_INACTIVE" | null;
+            rejectionReason: "INSUFFICIENT_FUNDS" | "DAILY_LIMIT_EXCEEDED" | "DESTINATION_NOT_FOUND" | "DESTINATION_INACTIVE" | "SAME_ACCOUNT" | "CURRENCY_MISMATCH" | "SOURCE_INACTIVE" | "EXCHANGE_RATE_UNAVAILABLE" | "AMOUNT_TOO_SMALL" | null;
             /**
              * Format: date-time
              * @description UTC instant.
@@ -325,6 +377,20 @@ export interface components {
             reversedAt: string | null;
             /** @description Username of the operator who reversed it; null unless the status is REVERSADA. */
             reversedBy: string | null;
+            /** @description Amount credited to the destination account, with the scale of its currency (text, never a JSON number). Null unless the status is COMPLETADA or REVERSADA. Equal to `amount` in the same currency. */
+            creditedAmount: string | null;
+            /**
+             * @description Currency of the destination account; null unless the status is COMPLETADA or REVERSADA.
+             * @enum {string|null}
+             */
+            creditedCurrency: "PYG" | "USD" | null;
+            /** @description PYG per 1 USD applied, as text without trailing zeros (for example `"7400"` or `"7300.5"`). Null unless the transfer converted between currencies. */
+            exchangeRate: string | null;
+            /**
+             * @description Side of the bank's rate: SELL when the customer buys USD (PYG to USD), BUY when the customer sells USD. Null unless the transfer converted between currencies.
+             * @enum {string|null}
+             */
+            rateSide: "BUY" | "SELL" | null;
         };
         TransferPage: {
             items: components["schemas"]["Transfer"][];
@@ -351,7 +417,7 @@ export interface components {
              * @description Why the transfer was rejected; null unless the status is RECHAZADA.
              * @enum {string|null}
              */
-            rejectionReason: "INSUFFICIENT_FUNDS" | "DAILY_LIMIT_EXCEEDED" | "DESTINATION_NOT_FOUND" | "DESTINATION_INACTIVE" | "SAME_ACCOUNT" | "CURRENCY_MISMATCH" | "SOURCE_INACTIVE" | null;
+            rejectionReason: "INSUFFICIENT_FUNDS" | "DAILY_LIMIT_EXCEEDED" | "DESTINATION_NOT_FOUND" | "DESTINATION_INACTIVE" | "SAME_ACCOUNT" | "CURRENCY_MISMATCH" | "SOURCE_INACTIVE" | "EXCHANGE_RATE_UNAVAILABLE" | "AMOUNT_TOO_SMALL" | null;
             /**
              * Format: date-time
              * @description UTC instant.
@@ -369,6 +435,20 @@ export interface components {
             reversedAt: string | null;
             /** @description Username of the operator who reversed it; null unless the status is REVERSADA. */
             reversedBy: string | null;
+            /** @description Amount credited to the destination account, with the scale of its currency (text, never a JSON number). Null unless the status is COMPLETADA or REVERSADA. Equal to `amount` in the same currency. */
+            creditedAmount: string | null;
+            /**
+             * @description Currency of the destination account; null unless the status is COMPLETADA or REVERSADA.
+             * @enum {string|null}
+             */
+            creditedCurrency: "PYG" | "USD" | null;
+            /** @description PYG per 1 USD applied, as text without trailing zeros (for example `"7400"` or `"7300.5"`). Null unless the transfer converted between currencies. */
+            exchangeRate: string | null;
+            /**
+             * @description Side of the bank's rate: SELL when the customer buys USD (PYG to USD), BUY when the customer sells USD. Null unless the transfer converted between currencies.
+             * @enum {string|null}
+             */
+            rateSide: "BUY" | "SELL" | null;
             /** @description Username of the customer who made the transfer; null if the customer has no user. */
             customerUsername: string | null;
             /** @description True only for a COMPLETADA transfer still inside the 24-hour reversal window. */
@@ -415,6 +495,8 @@ export interface components {
              * @example REVERSAL_WINDOW_EXPIRED
              * @example TRANSFER_NOT_REVERSIBLE
              * @example REVERSAL_INSUFFICIENT_FUNDS
+             * @example EXCHANGE_RATE_UNAVAILABLE
+             * @example AMOUNT_TOO_SMALL
              */
             code: string;
             correlationId: string;
@@ -751,6 +833,71 @@ export interface operations {
                      *       "code": "INSUFFICIENT_FUNDS",
                      *       "correlationId": "6f1c2b7e-0d1a-4c55-9d5b-3b0f4a2f9a10",
                      *       "transferId": "0b8f6a7e-2c3d-4e5f-8a9b-1c2d3e4f5a6b"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    quoteTransfer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Request correlation id. Ignored and regenerated if it does not match the pattern. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description The estimated result of the transfer */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "destinationMaskedNumber": "****8765",
+                     *       "destinationCurrency": "USD",
+                     *       "amount": "1500000",
+                     *       "currency": "PYG",
+                     *       "creditedAmount": "202.70",
+                     *       "exchangeRate": "7400",
+                     *       "rateSide": "SELL"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransferQuote"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The transfer would be rejected. Nothing is recorded, so there is no `transferId`. */
+            422: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "urn:bancoprueba:problem:destination-not-found",
+                     *       "title": "Cuenta de destino no encontrada",
+                     *       "status": 422,
+                     *       "detail": "La cuenta de destino no existe.",
+                     *       "instance": "/api/v1/transfers/quote",
+                     *       "code": "DESTINATION_NOT_FOUND",
+                     *       "correlationId": "6f1c2b7e-0d1a-4c55-9d5b-3b0f4a2f9a10"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];

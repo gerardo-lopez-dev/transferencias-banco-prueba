@@ -18,6 +18,8 @@ export const KNOWN_ERROR_CODES = [
   'TRANSFER_NOT_REVERSIBLE',
   'REVERSAL_INSUFFICIENT_FUNDS',
   'RATE_LIMITED',
+  'EXCHANGE_RATE_UNAVAILABLE',
+  'AMOUNT_TOO_SMALL',
 ] as const
 export type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number]
 
@@ -61,6 +63,10 @@ function messageForCode(code: KnownErrorCode): string {
       return 'La cuenta de destino no tiene saldo para devolver el dinero.'
     case 'RATE_LIMITED':
       return 'Demasiados intentos. Esperá un momento y volvé a probar.'
+    case 'EXCHANGE_RATE_UNAVAILABLE':
+      return 'No hay un tipo de cambio disponible. Probá más tarde.'
+    case 'AMOUNT_TOO_SMALL':
+      return 'El monto es demasiado chico para convertirlo a la moneda del destino.'
     default: {
       const unreachable: never = code
       return unreachable
