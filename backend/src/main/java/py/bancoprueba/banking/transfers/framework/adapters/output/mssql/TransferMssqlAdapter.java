@@ -41,7 +41,9 @@ class TransferMssqlAdapter implements TransferOutputPort {
 			.orElseThrow(() -> new IllegalStateException("The transfer to update does not exist"));
 		data.applyOutcome(transfer.status().name(), TransferMapper.reason(transfer),
 				TransferMapper.utcOrNull(transfer.completedAt()), TransferMapper.utcOrNull(transfer.reversedAt()),
-				transfer.reversedBy(), transfer.reversalReason());
+				transfer.reversedBy(), transfer.reversalReason(), TransferMapper.rateId(transfer),
+				TransferMapper.rate(transfer), TransferMapper.side(transfer), TransferMapper.credited(transfer),
+				TransferMapper.creditedCurrency(transfer));
 		repository.saveAndFlush(data);
 	}
 
