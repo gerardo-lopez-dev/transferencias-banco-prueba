@@ -223,7 +223,10 @@ paths:
         customer; responses always show it masked.
         Business rejections (422) are recorded as a `RECHAZADA` transfer, whose id comes in `transferId`.
         Rejection codes: `INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`, `DESTINATION_NOT_FOUND`,
-        `DESTINATION_INACTIVE`, `SAME_ACCOUNT`, `CURRENCY_MISMATCH`, `SOURCE_INACTIVE`.
+        `DESTINATION_INACTIVE`, `SAME_ACCOUNT`, `SOURCE_INACTIVE`, `EXCHANGE_RATE_UNAVAILABLE`, `AMOUNT_TOO_SMALL`
+        (`CURRENCY_MISMATCH` only appears in transfers rejected before currency conversion existed).
+        If the destination is in another currency, `amount` is in the source currency and the destination is credited
+        the converted amount (`creditedAmount`, `exchangeRate`, `rateSide`).
         Other 422: `IDEMPOTENCY_KEY_REUSED`. Missing header: 400 `IDEMPOTENCY_KEY_MISSING`.
       tags: [Transfers]
       security:
@@ -290,6 +293,76 @@ paths:
                 code: INSUFFICIENT_FUNDS
                 correlationId: 6f1c2b7e-0d1a-4c55-9d5b-3b0f4a2f9a10
                 transferId: 0b8f6a7e-2c3d-4e5f-8a9b-1c2d3e4f5a6b
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/transfers/quote:
+    post:
+      operationId: quoteTransfer
+      summary: Quote a transfer without executing it
+      description: >-
+        Read-only: writes nothing, moves no money and does not need an `Idempotency-Key`. Applies the same
+        checks as `POST /api/v1/transfers` and, when the destination account is in another currency, converts the
+        amount with the exchange rate in force now (`creditedAmount`, `exchangeRate`, `rateSide`).
+        The quote is an estimate: the transfer uses the rate in force when it runs. In the same currency,
+        `creditedAmount` equals `amount` and `exchangeRate` and `rateSide` are null.
+        Business rejections (422) are not recorded and carry no `transferId`. Codes: `DESTINATION_NOT_FOUND`,
+        `SAME_ACCOUNT`, `DESTINATION_INACTIVE`, `SOURCE_INACTIVE`, `EXCHANGE_RATE_UNAVAILABLE`, `AMOUNT_TOO_SMALL`.
+        A source account that is not the customer's is a 404 `ACCOUNT_NOT_FOUND` (audited).
+      tags: [Transfers]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferQuoteRequest'
+      responses:
+        '200':
+          description: The estimated result of the transfer
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferQuote'
+              example:
+                destinationMaskedNumber: '****8765'
+                destinationCurrency: USD
+                amount: '1500000'
+                currency: PYG
+                creditedAmount: '202.70'
+                exchangeRate: '7400'
+                rateSide: SELL
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: >-
+            The transfer would be rejected. Nothing is recorded, so there is no `transferId`.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: urn:bancoprueba:problem:destination-not-found
+                title: Cuenta de destino no encontrada
+                status: 422
+                detail: La cuenta de destino no existe.
+                instance: /api/v1/transfers/quote
+                code: DESTINATION_NOT_FOUND
+                correlationId: 6f1c2b7e-0d1a-4c55-9d5b-3b0f4a2f9a10
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/transfers/{id}:
@@ -784,6 +857,54 @@ components:
         description:
           type: string
           maxLength: 140
+    TransferQuoteRequest:
+      type: object
+      required: [sourceAccountId, destinationAccountNumber, amount]
+      properties:
+        sourceAccountId:
+          type: string
+          format: uuid
+          description: Account of the authenticated customer that would be debited.
+        destinationAccountNumber:
+          type: string
+          pattern: '^\d{8,20}$'
+          description: Full number of the destination account (never logged, always returned masked).
+        amount:
+          type: string
+          pattern: '^\d+(\.\d{1,2})?$'
+          description: >-
+            Decimal amount as text (never a JSON number), in the currency of the source account
+            (PYG 0 decimals, USD 2) and greater than zero.
+    TransferQuote:
+      type: object
+      required: [destinationMaskedNumber, destinationCurrency, amount, currency, creditedAmount, exchangeRate, rateSide]
+      properties:
+        destinationMaskedNumber:
+          type: string
+          pattern: '^\*{4}\d{4}$'
+        destinationCurrency:
+          type: string
+          enum: [PYG, USD]
+        amount:
+          type: string
+          description: Amount to debit, in the currency of the source account. Text, never a JSON number.
+          pattern: '^\d+(\.\d{2})?$'
+        currency:
+          type: string
+          enum: [PYG, USD]
+          description: Currency of the source account.
+        creditedAmount:
+          type: string
+          description: Estimated amount credited, with the scale of the destination currency. Text, never a JSON number.
+          pattern: '^\d+(\.\d{2})?$'
+        exchangeRate:
+          type: [string, 'null']
+          description: PYG per 1 USD that would apply, as text without trailing zeros. Null in the same currency.
+          pattern: '^\d+(\.\d+)?$'
+        rateSide:
+          type: [string, 'null']
+          enum: [BUY, SELL, null]
+          description: Side of the bank's rate. Null in the same currency.
     Transfer:
       type: object
       required: [id, status, sourceMaskedNumber, destinationMaskedNumber, amount, currency, description, rejectionReason, createdAt,
@@ -814,7 +935,7 @@ components:
         rejectionReason:
           type: [string, 'null']
           enum: [INSUFFICIENT_FUNDS, DAILY_LIMIT_EXCEEDED, DESTINATION_NOT_FOUND, DESTINATION_INACTIVE, SAME_ACCOUNT,
-            CURRENCY_MISMATCH, SOURCE_INACTIVE, null]
+            CURRENCY_MISMATCH, SOURCE_INACTIVE, EXCHANGE_RATE_UNAVAILABLE, AMOUNT_TOO_SMALL, null]
           description: Why the transfer was rejected; null unless the status is RECHAZADA.
         createdAt:
           type: string
@@ -831,6 +952,28 @@ components:
         reversedBy:
           type: [string, 'null']
           description: Username of the operator who reversed it; null unless the status is REVERSADA.
+        creditedAmount:
+          type: [string, 'null']
+          description: >-
+            Amount credited to the destination account, with the scale of its currency (text, never a JSON number).
+            Null unless the status is COMPLETADA or REVERSADA. Equal to `amount` in the same currency.
+          pattern: '^\d+(\.\d{2})?$'
+        creditedCurrency:
+          type: [string, 'null']
+          enum: [PYG, USD, null]
+          description: Currency of the destination account; null unless the status is COMPLETADA or REVERSADA.
+        exchangeRate:
+          type: [string, 'null']
+          description: >-
+            PYG per 1 USD applied, as text without trailing zeros (for example `"7400"` or `"7300.5"`).
+            Null unless the transfer converted between currencies.
+          pattern: '^\d+(\.\d+)?$'
+        rateSide:
+          type: [string, 'null']
+          enum: [BUY, SELL, null]
+          description: >-
+            Side of the bank's rate: SELL when the customer buys USD (PYG to USD), BUY when the customer sells USD.
+            Null unless the transfer converted between currencies.
     TransferPage:
       type: object
       required: [items, page, size, totalItems, totalPages]
@@ -885,7 +1028,7 @@ components:
         rejectionReason:
           type: [string, 'null']
           enum: [INSUFFICIENT_FUNDS, DAILY_LIMIT_EXCEEDED, DESTINATION_NOT_FOUND, DESTINATION_INACTIVE, SAME_ACCOUNT,
-            CURRENCY_MISMATCH, SOURCE_INACTIVE, null]
+            CURRENCY_MISMATCH, SOURCE_INACTIVE, EXCHANGE_RATE_UNAVAILABLE, AMOUNT_TOO_SMALL, null]
           description: Why the transfer was rejected; null unless the status is RECHAZADA.
         createdAt:
           type: string
@@ -902,6 +1045,28 @@ components:
         reversedBy:
           type: [string, 'null']
           description: Username of the operator who reversed it; null unless the status is REVERSADA.
+        creditedAmount:
+          type: [string, 'null']
+          description: >-
+            Amount credited to the destination account, with the scale of its currency (text, never a JSON number).
+            Null unless the status is COMPLETADA or REVERSADA. Equal to `amount` in the same currency.
+          pattern: '^\d+(\.\d{2})?$'
+        creditedCurrency:
+          type: [string, 'null']
+          enum: [PYG, USD, null]
+          description: Currency of the destination account; null unless the status is COMPLETADA or REVERSADA.
+        exchangeRate:
+          type: [string, 'null']
+          description: >-
+            PYG per 1 USD applied, as text without trailing zeros (for example `"7400"` or `"7300.5"`).
+            Null unless the transfer converted between currencies.
+          pattern: '^\d+(\.\d+)?$'
+        rateSide:
+          type: [string, 'null']
+          enum: [BUY, SELL, null]
+          description: >-
+            Side of the bank's rate: SELL when the customer buys USD (PYG to USD), BUY when the customer sells USD.
+            Null unless the transfer converted between currencies.
         customerUsername:
           type: [string, 'null']
           description: Username of the customer who made the transfer; null if the customer has no user.
@@ -958,7 +1123,8 @@ components:
           examples: [INVALID_REQUEST, INVALID_CREDENTIALS, UNAUTHORIZED, FORBIDDEN, ACCOUNT_NOT_FOUND, INTERNAL_ERROR,
             INSUFFICIENT_FUNDS, DAILY_LIMIT_EXCEEDED, DESTINATION_NOT_FOUND, DESTINATION_INACTIVE, SAME_ACCOUNT,
             CURRENCY_MISMATCH, SOURCE_INACTIVE, IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_KEY_MISSING, TRANSFER_NOT_FOUND,
-            TRANSFER_ALREADY_REVERSED, REVERSAL_WINDOW_EXPIRED, TRANSFER_NOT_REVERSIBLE, REVERSAL_INSUFFICIENT_FUNDS]
+            TRANSFER_ALREADY_REVERSED, REVERSAL_WINDOW_EXPIRED, TRANSFER_NOT_REVERSIBLE, REVERSAL_INSUFFICIENT_FUNDS,
+            EXCHANGE_RATE_UNAVAILABLE, AMOUNT_TOO_SMALL]
         correlationId:
           type: string
         transferId:
