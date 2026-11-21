@@ -1,8 +1,9 @@
+import { onlineManager } from '@tanstack/react-query'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { problem, url } from '../../test/handlers'
 import { renderWithProviders } from '../../test/renderWithProviders'
 import { server } from '../../test/server'
@@ -87,6 +88,8 @@ async function continueAndConfirm(user: User) {
 }
 
 describe('TransferPage', () => {
+  afterEach(() => onlineManager.setOnline(true))
+
   it('blocks decimals in a PYG amount and does not open the confirmation', async () => {
     setup(() => HttpResponse.json(completed, { status: 201 }))
     const user = userEvent.setup()
@@ -420,6 +423,21 @@ describe('TransferPage', () => {
     expect(sent).toHaveLength(2)
     expect(sent[1]?.key).toBe(sent[0]?.key)
     expect(sent[1]?.body).toEqual(sent[0]?.body)
+  })
+
+  it('shows the uncertain outcome and a manual retry when the browser is offline, instead of pausing', async () => {
+    setup(() => HttpResponse.error())
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1500000')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    const dialog = await screen.findByRole('alertdialog')
+    onlineManager.setOnline(false)
+    await user.click(within(dialog).getByRole('button', { name: 'Confirmar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos confirmar la transferencia.')
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
   })
 
   it('keeps the key when the user resubmits identical data after a timeout', async () => {
