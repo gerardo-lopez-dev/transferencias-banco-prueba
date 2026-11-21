@@ -33,7 +33,8 @@ export function formatRate(rate: string): string {
 /**
  * Validates and normalises an amount typed by the user, always as text (CONSTITUTION VI-bis.2):
  * it never goes through `number`. Returns the API format (`1500000`, `10.50`) or `null` if invalid.
- *  - PYG: digits only; "." thousands separators are stripped.
+ *  - PYG: no decimals. Either digits only ("1500000") or es-PY thousands grouping: 1 to 3 digits
+ *    followed by groups of "." + exactly 3 digits ("1.500.000"). Any other "." ("1000.50", "1.0000", ".500") is rejected.
  *  - USD: up to 2 decimals, "," or "." as the decimal separator; padded to 2 decimals.
  * The amount must be greater than zero.
  */
@@ -41,9 +42,8 @@ export function normalizeAmount(input: string, currency: Currency): string | nul
   const text = input.trim()
   let normalized: string
   if (currency === 'PYG') {
-    const digits = text.replace(/\./g, '')
-    if (!/^\d+$/.test(digits)) return null
-    normalized = digits
+    if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(text)) return null
+    normalized = text.replace(/\./g, '')
   } else {
     const dotted = text.replace(',', '.')
     // Group 1 = integer part, group 2 = 1 or 2 optional decimals ("10", "10.5", "10.50"; not "10." or "1.000,50").

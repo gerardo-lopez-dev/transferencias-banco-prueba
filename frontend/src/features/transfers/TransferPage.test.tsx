@@ -99,6 +99,19 @@ describe('TransferPage', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
+  it('blocks a "." that is not a thousands separator in a PYG amount (1000.50) and sends nothing', async () => {
+    const sent = setup(() => HttpResponse.json(completed, { status: 201 }))
+    const user = userEvent.setup()
+    renderPage()
+
+    await fill(user, '1000.50')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(await screen.findByText(/sin decimales/)).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(sent).toHaveLength(0)
+  })
+
   it('lists only active accounts in the source select', async () => {
     setup(() => HttpResponse.json(completed, { status: 201 }))
     const user = userEvent.setup()
