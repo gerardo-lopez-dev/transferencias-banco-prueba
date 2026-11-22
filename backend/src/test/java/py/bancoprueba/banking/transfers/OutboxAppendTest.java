@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,26 +91,29 @@ class OutboxAppendTest {
 		List<Map<String, Object>> events = outbox.eventsOfTransfer(transfer.id());
 		assertThat(events).hasSize(1);
 		Map<String, Object> row = events.getFirst();
-		assertThat(row.get("event_type")).isEqualTo("TRANSFER_COMPLETED");
-		assertThat(row.get("status")).isEqualTo("PENDING");
-		assertThat(row.get("attempts")).isEqualTo(0);
-		assertThat(row.get("last_error")).isNull();
-		assertThat(row.get("published_at")).isNull();
-
 		TransferEventMessage message = outbox.message(UUID.fromString(row.get("id").toString()));
-		assertThat(message.eventId()).isEqualTo(UUID.fromString(row.get("id").toString()));
-		assertThat(message.type()).isEqualTo(TransferEventType.TRANSFER_COMPLETED);
-		assertThat(message.transferId()).isEqualTo(transfer.id());
-		assertThat(message.sourceAccountId()).isEqualTo(source.id());
-		assertThat(message.destinationAccountId()).isEqualTo(destination.id());
-		assertThat(message.sourceMaskedNumber()).isEqualTo("****" + last4(source));
-		assertThat(message.destinationMaskedNumber()).isEqualTo("****" + last4(destination));
-		assertThat(message.amount()).isEqualTo("1500000");
-		assertThat(message.currency()).isEqualTo("PYG");
-		assertThat(message.occurredAt()).isEqualTo(transfer.completedAt());
-
 		String payload = (String) row.get("payload");
-		assertThat(payload).doesNotContain(source.number()).doesNotContain(destination.number());
+
+		SoftAssertions.assertSoftly(softly -> {
+			softly.assertThat(row.get("event_type")).isEqualTo("TRANSFER_COMPLETED");
+			softly.assertThat(row.get("status")).isEqualTo("PENDING");
+			softly.assertThat(row.get("attempts")).isEqualTo(0);
+			softly.assertThat(row.get("last_error")).isNull();
+			softly.assertThat(row.get("published_at")).isNull();
+
+			softly.assertThat(message.eventId()).isEqualTo(UUID.fromString(row.get("id").toString()));
+			softly.assertThat(message.type()).isEqualTo(TransferEventType.TRANSFER_COMPLETED);
+			softly.assertThat(message.transferId()).isEqualTo(transfer.id());
+			softly.assertThat(message.sourceAccountId()).isEqualTo(source.id());
+			softly.assertThat(message.destinationAccountId()).isEqualTo(destination.id());
+			softly.assertThat(message.sourceMaskedNumber()).isEqualTo("****" + last4(source));
+			softly.assertThat(message.destinationMaskedNumber()).isEqualTo("****" + last4(destination));
+			softly.assertThat(message.amount()).isEqualTo("1500000");
+			softly.assertThat(message.currency()).isEqualTo("PYG");
+			softly.assertThat(message.occurredAt()).isEqualTo(transfer.completedAt());
+
+			softly.assertThat(payload).doesNotContain(source.number()).doesNotContain(destination.number());
+		});
 	}
 
 	@Test
