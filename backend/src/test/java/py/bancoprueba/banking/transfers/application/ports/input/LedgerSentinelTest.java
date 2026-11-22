@@ -3,6 +3,7 @@ package py.bancoprueba.banking.transfers.application.ports.input;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -347,7 +348,7 @@ class LedgerSentinelTest {
 		TransferResult second = sentinel.transfer(command);
 
 		assertThat(second).isEqualTo(first);
-		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
+		verify(postTransfer).post(SOURCE_ID, DESTINATION_ID, pyg("1500000"), pyg("1500000"), first.transfer().id(), "Alquiler");
 		verify(audit).completed(any());
 		assertThat(dailyUsage.total()).isEqualTo(pyg("1500000"));
 		assertThat(transfers.count()).isEqualTo(1);
@@ -356,12 +357,12 @@ class LedgerSentinelTest {
 	@Test
 	void sameAmountWrittenWithDecimalsIsTheSameRequest() {
 		IdempotencyKey key = key();
-		sentinel.transfer(command(key, "1500000", null));
+		TransferResult.Completed first = (TransferResult.Completed) sentinel.transfer(command(key, "1500000", null));
 
 		TransferResult second = sentinel.transfer(command(key, "1500000.00", null));
 
 		assertThat(second).isInstanceOf(TransferResult.Completed.class);
-		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
+		verify(postTransfer).post(SOURCE_ID, DESTINATION_ID, pyg("1500000"), pyg("1500000"), first.transfer().id(), null);
 	}
 
 	@Test
@@ -373,7 +374,7 @@ class LedgerSentinelTest {
 		TransferResult second = sentinel.transfer(command);
 
 		assertThat(second).isEqualTo(first);
-		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
+		verify(postTransfer).post(SOURCE_ID, DESTINATION_ID, pyg("100"), pyg("100"), first.transfer().id(), null);
 		verify(audit).rejected(any());
 		assertThat(transfers.count()).isEqualTo(1);
 	}
@@ -381,12 +382,12 @@ class LedgerSentinelTest {
 	@Test
 	void sameKeyWithAnotherAmountIsReusedAndMovesNothing() {
 		IdempotencyKey key = key();
-		sentinel.transfer(command(key, "100", null));
+		TransferResult.Completed first = (TransferResult.Completed) sentinel.transfer(command(key, "100", null));
 
 		TransferResult second = sentinel.transfer(command(key, "200", null));
 
 		assertThat(second).isInstanceOf(TransferResult.KeyReused.class);
-		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
+		verify(postTransfer).post(SOURCE_ID, DESTINATION_ID, pyg("100"), pyg("100"), first.transfer().id(), null);
 		assertThat(transfers.count()).isEqualTo(1);
 	}
 
@@ -423,7 +424,7 @@ class LedgerSentinelTest {
 		TransferResult second = sentinel.transfer(command(key, "100", null));
 
 		assertThat(second).isEqualTo(first);
-		verify(postTransfer).post(any(), any(), any(), any(), any(), any());
+		verify(postTransfer).post(SOURCE_ID, DESTINATION_ID, pyg("100"), pyg("100"), first.transfer().id(), null);
 		verify(audit).completed(any());
 		assertThat(dailyUsage.total()).isEqualTo(pyg("100"));
 	}
@@ -490,7 +491,7 @@ class LedgerSentinelTest {
 			.isInstanceOf(DuplicateIdempotencyKeyException.class);
 
 		// It never got to the rules, the lock, the debit or the audit.
-		verify(postTransfer, times(1)).post(any(), any(), any(), any(), any(), any());
+		verify(postTransfer, times(1)).post(eq(SOURCE_ID), eq(DESTINATION_ID), eq(pyg("100")), eq(pyg("100")), any(), eq(null));
 		verify(audit, times(1)).completed(any());
 	}
 
