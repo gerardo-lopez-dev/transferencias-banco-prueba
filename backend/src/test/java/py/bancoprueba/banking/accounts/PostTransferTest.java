@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -83,29 +84,31 @@ class PostTransferTest {
 		PostingResult first = postTransfer.post(source, destination, pyg("300000"), pyg("300000"), transferId, "Alquiler");
 		PostingResult second = postTransfer.post(source, destination, pyg("100000"), pyg("100000"), UUID.randomUUID(), null);
 
-		assertThat(fixtures.balance(source)).isEqualByComparingTo("600000");
-		assertThat(fixtures.balance(destination)).isEqualByComparingTo("900000");
-		assertThat(first.source().balance()).isEqualTo(pyg("700000"));
-		assertThat(first.destination().balance()).isEqualTo(pyg("800000"));
-		assertThat(second.debit().balanceAfter()).isEqualTo(pyg("600000"));
-
 		List<Map<String, Object>> rows = jdbc.queryForList(
 				"SELECT account_id, type, amount, balance_after, description, counterparty_account_id, transfer_id FROM accounts.tbq_ledger_entries WHERE transfer_id = ? ORDER BY type",
 				transferId.toString());
 		assertThat(rows).hasSize(2);
-		Map<String, Object> credit = rows.get(0);
-		Map<String, Object> debit = rows.get(1);
-		assertThat(credit.get("type")).isEqualTo("CREDIT");
-		assertThat(credit.get("account_id").toString()).isEqualToIgnoringCase(destination.toString());
-		assertThat((BigDecimal) credit.get("balance_after")).isEqualByComparingTo("800000");
-		assertThat(credit.get("counterparty_account_id").toString()).isEqualToIgnoringCase(source.toString());
-		assertThat((String) credit.get("description")).startsWith("Transferencia de ****").endsWith(" · Alquiler");
-		assertThat(debit.get("type")).isEqualTo("DEBIT");
-		assertThat(debit.get("account_id").toString()).isEqualToIgnoringCase(source.toString());
-		assertThat((BigDecimal) debit.get("amount")).isEqualByComparingTo("300000");
-		assertThat((BigDecimal) debit.get("balance_after")).isEqualByComparingTo("700000");
-		assertThat(debit.get("counterparty_account_id").toString()).isEqualToIgnoringCase(destination.toString());
-		assertThat((String) debit.get("description")).startsWith("Transferencia a ****").endsWith(" · Alquiler");
+		SoftAssertions.assertSoftly(softly -> {
+			softly.assertThat(fixtures.balance(source)).isEqualByComparingTo("600000");
+			softly.assertThat(fixtures.balance(destination)).isEqualByComparingTo("900000");
+			softly.assertThat(first.source().balance()).isEqualTo(pyg("700000"));
+			softly.assertThat(first.destination().balance()).isEqualTo(pyg("800000"));
+			softly.assertThat(second.debit().balanceAfter()).isEqualTo(pyg("600000"));
+
+			Map<String, Object> credit = rows.get(0);
+			Map<String, Object> debit = rows.get(1);
+			softly.assertThat(credit.get("type")).isEqualTo("CREDIT");
+			softly.assertThat(credit.get("account_id").toString()).isEqualToIgnoringCase(destination.toString());
+			softly.assertThat((BigDecimal) credit.get("balance_after")).isEqualByComparingTo("800000");
+			softly.assertThat(credit.get("counterparty_account_id").toString()).isEqualToIgnoringCase(source.toString());
+			softly.assertThat((String) credit.get("description")).startsWith("Transferencia de ****").endsWith(" · Alquiler");
+			softly.assertThat(debit.get("type")).isEqualTo("DEBIT");
+			softly.assertThat(debit.get("account_id").toString()).isEqualToIgnoringCase(source.toString());
+			softly.assertThat((BigDecimal) debit.get("amount")).isEqualByComparingTo("300000");
+			softly.assertThat((BigDecimal) debit.get("balance_after")).isEqualByComparingTo("700000");
+			softly.assertThat(debit.get("counterparty_account_id").toString()).isEqualToIgnoringCase(destination.toString());
+			softly.assertThat((String) debit.get("description")).startsWith("Transferencia a ****").endsWith(" · Alquiler");
+		});
 	}
 
 	@Test
