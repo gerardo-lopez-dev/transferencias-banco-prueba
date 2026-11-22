@@ -35,8 +35,8 @@ class SeedDataTest {
 		for (String username : new String[] { "cliente1", "cliente2" }) {
 			Map<String, Object> row = jdbc.queryForMap(
 					"SELECT role, customer_id FROM authentication.tbq_users WHERE username = ?", username);
-			assertThat(row.get("role")).isEqualTo("CLIENTE");
-			assertThat(row.get("customer_id")).isNotNull();
+			assertThat(row.get("role")).as(username).isEqualTo("CLIENTE");
+			assertThat(row.get("customer_id")).as(username).isNotNull();
 		}
 
 		Map<String, Object> operator = jdbc.queryForMap(
@@ -49,8 +49,8 @@ class SeedDataTest {
 	void storesOnlyArgon2idHashes() {
 		for (Map<String, Object> row : jdbc.queryForList("SELECT username, password_hash FROM authentication.tbq_users")) {
 			String hash = (String) row.get("password_hash");
-			assertThat(hash).startsWith(HASH_PREFIX);
-			PASSWORDS.values().forEach(password -> assertThat(hash).doesNotContain(password));
+			assertThat(hash).as("%s", row.get("username")).startsWith(HASH_PREFIX);
+			PASSWORDS.values().forEach(password -> assertThat(hash).as("%s", row.get("username")).doesNotContain(password));
 		}
 	}
 
