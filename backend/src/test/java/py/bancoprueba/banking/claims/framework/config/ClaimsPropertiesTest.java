@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.annotation.UserConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -37,13 +39,12 @@ class ClaimsPropertiesTest {
 		runner.withPropertyValues(VALID).run(context -> assertThat(context).hasFailed());
 	}
 
-	@Test
-	void aTimeoutOutsideZeroAndNineSecondsFailsTheStartup() {
-		for (String timeout : new String[] { "PT0S", "-PT1S", "PT9S", "PT30S" }) {
-			runner.withPropertyValues(VALID)
-				.withPropertyValues("banking.claims.mode=llm", "banking.claims.llm.timeout=" + timeout)
-				.run(context -> assertThat(context).as(timeout).hasFailed());
-		}
+	@ParameterizedTest
+	@ValueSource(strings = { "PT0S", "-PT1S", "PT9S", "PT30S" })
+	void aTimeoutOutsideZeroAndNineSecondsFailsTheStartup(String timeout) {
+		runner.withPropertyValues(VALID)
+			.withPropertyValues("banking.claims.mode=llm", "banking.claims.llm.timeout=" + timeout)
+			.run(context -> assertThat(context).as(timeout).hasFailed());
 	}
 
 	@Test
