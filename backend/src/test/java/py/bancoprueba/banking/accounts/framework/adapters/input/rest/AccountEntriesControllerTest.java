@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -190,13 +192,12 @@ class AccountEntriesControllerTest {
 	}
 
 	/** These requests break the contract on purpose, so only the status and the problem body are checked. */
-	@Test
-	void sizeOutOfRangeGets400() throws Exception {
-		for (String size : new String[] { "0", "101", "-1" }) {
-			entries(ANA_PYG, "?size=" + size).andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-				.andExpect(jsonPath("$.errors[0].field").value("size"));
-		}
+	@ParameterizedTest
+	@ValueSource(strings = { "0", "101", "-1" })
+	void sizeOutOfRangeGets400(String size) throws Exception {
+		entries(ANA_PYG, "?size=" + size).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+			.andExpect(jsonPath("$.errors[0].field").value("size"));
 	}
 
 	@Test
@@ -206,13 +207,11 @@ class AccountEntriesControllerTest {
 			.andExpect(jsonPath("$.errors[0].field").value("page"));
 	}
 
-	@Test
-	void malformedParametersGet400() throws Exception {
-		for (String query : new String[] { "?from=10-11-2026", "?to=not-a-date", "?from=2026-13-40", "?page=abc",
-				"?size=ten" }) {
-			entries(ANA_PYG, query).andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-		}
+	@ParameterizedTest
+	@ValueSource(strings = { "?from=10-11-2026", "?to=not-a-date", "?from=2026-13-40", "?page=abc", "?size=ten" })
+	void malformedParametersGet400(String query) throws Exception {
+		entries(ANA_PYG, query).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	/** Required by the PDF: another customer's entries are a 404 identical to a non-existent account. */
