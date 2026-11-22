@@ -63,7 +63,7 @@ El detalle de cada paso está en [Levantar todo con Docker](#levantar-todo-con-d
 | **RF7** Concurrencia | Bloqueo de fila en orden fijo + `CHECK (balance >= 0)` | `TransferConcurrencyTest` (**concurrencia**) |
 | **RF8** Auditoría | `audit.tbq_audit_log` inmutable: login, transferencias, reversas, accesos denegados y reclamos, sin contraseñas, tokens ni textos sensibles | pruebas de auditoría por módulo |
 | **RF9** Reclamos con IA | Enmascarado antes del LLM, validación del esquema, timeout y respaldo por reglas, clave solo por entorno, modo simulado | `ClaimControllerTest` (**enmascaramiento antes del LLM**) |
-| **Frontend** | Login, cuentas, movimientos con filtros y paginación, transferencia con confirmación y errores claros, reclamos, mis transferencias, operaciones y avisos | 161 pruebas (Vitest + Testing Library + MSW) |
+| **Frontend** | Login, cuentas, movimientos con filtros y paginación, transferencia con confirmación y errores claros, reclamos, mis transferencias, operaciones y avisos | 173 pruebas (Vitest + Testing Library + MSW) |
 | **Seguridad extra** (parte de RA3) | Espera creciente por cuenta tras 5 logins fallidos (NIST SP 800-63B-4) y rate limit en el BFF: 10 logins por minuto por IP y 60 mutaciones por minuto por usuario | `LogInInputPortTest`, `AuthThrottleTest`, `rateLimit.test.ts` |
 | **RA1** Moneda cruzada | Tabla `tbq_exchange_rates` con compra, venta y vigencia. La transferencia guarda la tasa aplicada y los dos montos. Un solo redondeo `HALF_EVEN`; la reversa no recotiza | `ExchangeRateTest`, `TransferCrossCurrencyTest`, `TransferQuoteControllerTest` |
 | **RA2** Outbox | Evento en la misma transacción, relay con reintentos, consumidor idempotente | `OutboxRelayTest`, `NotificationsConsumerTest` |
@@ -494,7 +494,7 @@ Movimientos de prueba (HU-04.1): `****1234` trae 35, `****5678` 7, `****4321` 22
 
 ## Pruebas
 ```bash
-cd backend && ./mvnw verify     # 781 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
+cd backend && ./mvnw verify     # 790 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
 cd bff && npm test              # 78 pruebas
 cd frontend && npm test         # 161 pruebas
 ./scripts/e2e-login.sh          # 115 chequeos de punta a punta contra el sistema real
