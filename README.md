@@ -102,7 +102,7 @@ Cada componente es autocontenido: tiene su propio `.env.example` (versionado, si
 | Componente | Archivo | Variables | Quién lo lee |
 |---|---|---|---|
 | backend | `backend/.env` | `SPRING_PROFILES_ACTIVE`, `SERVER_PORT`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_TTL`, `MANAGEMENT_PORT`, `CLAIMS_*`, `ANTHROPIC_API_KEY` | el perfil `local` de Spring y `docker-compose.yml` (`--env-file backend/.env`) |
-| bff | `bff/.env` | `BFF_PORT`, `API_BASE_URL`, `BFF_SESSION_KEY`, `BFF_COOKIE_SECURE`, `FRONTEND_DIST`, `API_TIMEOUT_MS` | `node --env-file=.env` |
+| bff | `bff/.env` | `BFF_PORT`, `API_BASE_URL`, `BFF_SESSION_KEY`, `BFF_COOKIE_SECURE`, `FRONTEND_DIST`, `API_TIMEOUT_MS`, `BFF_LOGIN_RATE_LIMIT_PER_MINUTE`, `BFF_API_RATE_LIMIT_PER_MINUTE` | `node --env-file=.env` |
 | frontend | `frontend/.env` | `BFF_URL` | solo el proxy del servidor de desarrollo de Vite (nunca entra al bundle) |
 
 **Opción A (recomendada): los archivos enviados por correo.** Se reciben `.env.backend`, `.env.bff` y `.env.frontend`. Copiar cada uno en la raíz de su componente y renombrarlo a `.env` (la ruta de origen depende de dónde se hayan guardado):
@@ -282,7 +282,7 @@ Con el stack levantado (`docker compose --env-file backend/.env up --build -d`, 
 ```bash
 ./scripts/ra6-concurrency.sh 400000 50    # monto y cantidad (por defecto 100000 y 50)
 ```
-Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia `cliente2` (****4321), cada uno con su clave, y verifica: saldo final = inicial − completadas × monto, el destino acreditado con lo mismo, ningún saldo negativo y un movimiento nuevo por transferencia completada. Con 400.000 por transferencia se completan 37 y 13 se rechazan por `INSUFFICIENT_FUNDS`. La salida queda en `docs/evidencia/`. Evidencia de la corrida: [`docs/evidencia/ra6-2026-11-18-121703.txt`](docs/evidencia/ra6-2026-11-18-121703.txt). Cada corrida cambia los saldos: para repetirla con la semilla limpia, `docker compose --env-file backend/.env down -v` y volver a levantar.
+Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia `cliente2` (****4321), cada uno con su clave, y verifica: saldo final = inicial − completadas × monto, el destino acreditado con lo mismo, ningún saldo negativo y un movimiento nuevo por transferencia completada. Con 400.000 por transferencia se completan 37 y 13 se rechazan por `INSUFFICIENT_FUNDS`. La salida queda en `docs/evidencia/`. Evidencia de esa corrida: [`docs/evidencia/ra6-2026-11-18-121703.txt`](docs/evidencia/ra6-2026-11-18-121703.txt). Última corrida (22/11, con los saldos ya movidos: 32 completadas y 18 rechazadas): [`docs/evidencia/ra6-2026-11-22-142456.txt`](docs/evidencia/ra6-2026-11-22-142456.txt). Cada corrida cambia los saldos: para repetirla con la semilla limpia, `docker compose --env-file backend/.env down -v` y volver a levantar.
 
 ### Qué haría con más tiempo
 - **Vencimiento de las claves de idempotencia** (por ejemplo, purgar las de más de 24 h con un job): hoy la tabla solo crece.
@@ -338,7 +338,7 @@ Si el monto convertido redondea a cero (por ejemplo, 1 PYG son USD 0,00), la tra
 - **La transferencia guarda la conversión:** la copia de la tasa aplicada, el id de la fila de la que salió, el lado (compra o venta) y el monto acreditado. Un reintento con la misma `Idempotency-Key` devuelve exactamente la misma respuesta aunque la tasa haya cambiado.
 - **Cotización y transferencia usan la misma regla** (`TransferQuoter`). El frontend nunca calcula la conversión: muestra lo que respondió el backend (CONSTITUTION VI-bis.4). Lo que muestra la cotización es «aprox.», porque la tasa podría cambiar entre la cotización y la confirmación; la transferencia usa la tasa vigente al ejecutarse.
 - **Límite diario en la moneda de origen:** transferir 1.500.000 PYG a una cuenta en USD suma 1.500.000 al acumulado de PYG y nada al de USD.
-- **La reversa no recotiza.** Debita del destino exactamente lo que se le acreditó y devuelve al origen exactamente lo que se debitó, con la tasa original. Ni el cliente ni el banco ganan o pierden por un cambio de tasa entre la transferencia y la reversa. Verificado contra el stack: después de la reversa, `****1234` recupera los 1.500.000 PYG y `****8765` vuelve a USD 1.000,00. Si el destino ya no tiene los dólares, `422 REVERSAL_INSUFFICIENT_FUNDS` y no cambia nada.
+- **La reversa no recotiza.** Debita del destino exactamente lo que se le acreditó y devuelve al origen exactamente lo que se debitó, con la tasa original. Ni el cliente ni el banco ganan o pierden por un cambio de tasa entre la transferencia y la reversa. Verificado contra el stack: después de la reversa, `****1234` recupera los 1.500.000 PYG y `****8765` vuelve a USD 1.000,00. Si el destino ya no tiene los dólares, `422 REVERSAL_INSUFFICIENT_FUNDS`, no se mueve dinero y el rechazo queda en la auditoría (`REVERSAL_REJECTED`).
 - **Avisos (outbox):** cada titular ve el monto en la moneda de su cuenta: «Enviaste PYG 1.500.000 a ****8765.» y «Recibiste USD 202,70 de ****1234.».
 
 ### Simplificaciones y límites conocidos
@@ -370,7 +370,7 @@ Decisión completa: ADR-037 en [`docs/decisiones.md`](docs/decisiones.md).
 - La reversa se hace con **contra-asientos**: se debita el destino y se acredita el origen. **Nunca se borra ni se modifica un movimiento** (ADR-033).
 - Una transferencia **ya reversada** responde `409 TRANSFER_ALREADY_REVERSED` y no mueve dinero (repetir la reversa es seguro).
 - **Entre monedas**, la reversa usa los montos guardados, sin recotizar: debita del destino lo acreditado y devuelve al origen lo debitado. La confirmación de la pantalla dice los dos montos.
-- Si la cuenta de destino **no tiene saldo** para devolver el dinero: `422 REVERSAL_INSUFFICIENT_FUNDS` y no cambia nada.
+- Si la cuenta de destino **no tiene saldo** para devolver el dinero: `422 REVERSAL_INSUFFICIENT_FUNDS`, no se mueve dinero y el rechazo queda en la auditoría (`REVERSAL_REJECTED`).
 - **El límite diario se devuelve:** una transferencia reversada deja de contar para el límite del cliente.
 - Un cliente que intenta reversar recibe `403`. La reversa queda en la auditoría (`TRANSFER_REVERSED`).
 
@@ -494,15 +494,19 @@ Movimientos de prueba (HU-04.1): `****1234` trae 35, `****5678` 7, `****4321` 22
 
 ## Pruebas
 ```bash
-cd backend && ./mvnw verify     # 790 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
+cd backend && ./mvnw verify     # 793 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
 cd bff && npm test              # 78 pruebas
-cd frontend && npm test         # 161 pruebas
+cd frontend && npm test         # 173 pruebas
 ./scripts/e2e-login.sh          # 115 chequeos de punta a punta contra el sistema real
 ```
 Las **pruebas mínimas del enunciado** están en la tabla [Cómo cumple el enunciado](#cómo-cumple-el-enunciado): saldo insuficiente, idempotencia, concurrencia, reversa, acceso a cuenta ajena, enmascaramiento antes del LLM y pruebas del frontend. Las de integración nunca usan H2: corren contra SQL Server 2022 en Docker.
 
 ## Supuestos
-El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo; mientras no haya respuesta, rigen estos supuestos (y cambiarlos es configuración o una regla acotada, no un rediseño):
+El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo y **el evaluador respondió el 19/11/2026**. Con esa respuesta:
+- **Confirmados:** el 4, el 5 (toda solicitud bien formada que no cumple una regla se registra), el 6 y el 7, y del 3, los dos límites independientes por moneda de la cuenta debitada y que incluyen las cuentas propias.
+- **A criterio del autor, documentados acá:** del 3, que una transferencia reversada deja de contar para el límite.
+- **Más de lo pedido:** el 1 y el 2. Alcanzaba con la reversa por API; la pantalla y el listado son opcionales y están disponibles solo para el rol OPERADOR.
+- **Decisiones propias:** el 8, el 9 y el 10, y del 3, el día calendario de Paraguay.
 
 | # | Supuesto | Por qué |
 |---|---|---|
@@ -534,7 +538,7 @@ Con más tiempo:
 ## Cómo se trabajó
 Este repositorio es el **único que se entrega**, pero el trabajo se organizó desde un **repositorio padre aparte** (privado, **no incluido en esta entrega**), que tiene este repositorio como submódulo `app/`. El repo padre contiene el material de planificación:
 - **Especificaciones con [OpenSpec](https://github.com/Fission-AI/OpenSpec):** cada historia se trabajó como un cambio de OpenSpec: propuesta (por qué y qué), specs con escenarios (qué tiene que pasar), diseño (decisiones y alternativas) y tareas. El autor leyó y aprobó cada plan **antes** de implementar. Al terminar, el cambio se archiva y sus specs pasan a la especificación vigente.
-- **Registro de decisiones (ADR):** 34 decisiones con contexto, alternativas y fuentes. Las de diseño están resumidas en [`docs/decisiones.md`](docs/decisiones.md), con la misma numeración.
+- **Registro de decisiones (ADR):** 38 decisiones con contexto, alternativas y fuentes. Las de diseño están resumidas en [`docs/decisiones.md`](docs/decisiones.md), con la misma numeración.
 - **Backlog** con épicas e historias trazadas a cada commit (`(HU-xx.y)` en el asunto y `Refs:` al pie), PRD por épica y una **constitución** del proyecto: reglas no negociables sobre dinero, seguridad, arquitectura y estilo, contra las que se revisó cada cambio.
 - **Fuentes verificadas** (OWASP, RFC 9457, el borrador IETF de `Idempotency-Key`, libros de arquitectura y patrones) usadas para justificar las decisiones.
 
@@ -550,7 +554,7 @@ En este repositorio, cada historia se entregó en **un PR por componente** (back
 
 **Cómo se validó lo sugerido:**
 - **Antes de implementar:** cada plan lo **leyó y aprobó el autor**, y se contrastó con el enunciado y con la constitución del proyecto. Las citas de fuentes (OWASP, RFC, libros) se verificaron contra la versión oficial.
-- **Lógica y dinero:** pruebas automatizadas para cada requisito (781 en el backend, 78 en el BFF, 161 en el frontend y 115 chequeos e2e), contra **SQL Server real**, incluidas las pruebas mínimas del enunciado, concurrencia real con hilos y la evidencia de RA6 contra el sistema levantado.
+- **Lógica y dinero:** pruebas automatizadas para cada requisito (793 en el backend, 78 en el BFF, 173 en el frontend y 115 chequeos e2e), contra **SQL Server real**, incluidas las pruebas mínimas del enunciado, concurrencia real con hilos y la evidencia de RA6 contra el sistema levantado.
 - **Revisión de cada cambio:** el modelo de planificación revisó cada diff contra el diseño y la constitución, volvió a correr las pruebas y corrigió lo que encontró (por ejemplo, un problema de refresco de pantalla, un script de e2e que fallaba en silencio, o referencias a documentos que no estaban en este repositorio). El autor probó la aplicación a mano y autorizó cada commit.
 - **Seguridad y datos:** reglas verificadas por código y por pruebas (ArchUnit para las dependencias, enmascarado garantizado por tipos, ningún dato sensible en logs ni auditoría), más análisis estático (Semgrep) y de dependencias (Trivy) en cada cambio.
 

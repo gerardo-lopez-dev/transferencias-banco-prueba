@@ -41,6 +41,7 @@ src/
 | `BFF_PORT` | Puerto (por ejemplo, `3000`) |
 | `API_BASE_URL` | URL de la API Java (por ejemplo, `http://localhost:8080`) |
 | `API_TIMEOUT_MS` | Espera máxima por la API, en ms (entero positivo). Por defecto 10000 solo si `NODE_ENV` no es `production`; en producción es obligatoria. Si se vence, responde 504 `UPSTREAM_TIMEOUT` y no borra la sesión |
+| `BFF_LOGIN_RATE_LIMIT_PER_MINUTE`, `BFF_API_RATE_LIMIT_PER_MINUTE` | Logins por IP y mutaciones por usuario, por minuto. Por defecto 10 y 60 solo si `NODE_ENV` no es `production`; en producción son obligatorias |
 | `BFF_SESSION_KEY` | Clave de la cookie cifrada: 64 caracteres hex (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
 | `BFF_COOKIE_SECURE` | `true` en producción (HTTPS); `false` solo en local |
 | `FRONTEND_DIST` *(opcional)* | Carpeta del frontend compilado, para servirlo desde el mismo origen |
