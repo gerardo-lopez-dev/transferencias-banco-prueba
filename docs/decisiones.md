@@ -46,6 +46,18 @@ Resumen de las decisiones de arquitectura de la solución. Cada una tiene un con
 ### ADR-027 · Un `.env` por componente
 - `backend/.env`, `bff/.env` y `frontend/.env`, cada uno con su `.env.example` sin valores reales y con su `.gitignore`. `scripts/init-env.sh` los genera con claves aleatorias.
 
+### ADR-036 · Defensa contra fuerza bruta y abuso, en dos capas
+- **Backend, espera creciente por cuenta:** los primeros 5 fallos seguidos no tienen penalidad; desde el 6.º, la cuenta espera 30 s, el doble en cada fallo siguiente y como máximo 1 h. Durante la espera el login responde la **misma 401 genérica**, aunque la contraseña sea correcta, y los intentos no alargan la espera. El contador vive en la base.
+- **BFF, rate limit:** 10 logins por minuto por IP de la conexión y 60 mutaciones por minuto por usuario; responde 429 con `Retry-After`.
+- **Alternativas:** solo límite por IP (se esquiva repartiendo los intentos y castiga a quienes comparten IP) y bloqueo fijo (cualquiera bloquea a cualquiera con 5 intentos).
+- **Límite conocido:** el rate limit cuenta en memoria, por instancia; con varias haría falta un *store* compartido (Redis).
+- Fuentes: NIST SP 800-63B-4 §3.2.2, OWASP ASVS 5.0.0 y OWASP *Authentication Cheat Sheet*.
+
+### ADR-038 · Timeouts escalonados
+- **Decisión:** el del BFF (`API_TIMEOUT_MS`, 10 s en local) es el que se configura y corta primero, con un 504 claro y su `correlationId`. El del navegador (15 s, fijo) es la red de seguridad. Sin red, una transferencia **falla enseguida** (`networkMode: 'always'`) en lugar de quedar en pausa y mandarse sola después; el usuario decide si reintenta, con la misma `Idempotency-Key`.
+- **Alternativas:** una variable `VITE_*` (queda incrustada en el bundle y obliga a recompilar por entorno) y un navegador más corto que el BFF (abandonaría mientras el servidor todavía puede debitar, como en el incidente de la Parte B).
+- **Deuda conocida:** falta un `LOCK_TIMEOUT` en la base, el eslabón de más adentro.
+
 ## Dinero
 
 ### Montos exactos
@@ -86,6 +98,10 @@ Resumen de las decisiones de arquitectura de la solución. Cada una tiene un con
 
 ### ADR-028 · UI con shadcn/ui y la paleta del enunciado
 - shadcn/ui con Tailwind, el primario `#523178` tomado del PDF, y el rojo reservado para errores. Los montos se formatean desde el texto con `Intl.NumberFormat`, nunca con `number`.
+
+### ADR-035 · Frontend adaptable a celular
+- **Decisión:** menú ☰ debajo de 768 px y listados como tarjetas («Operaciones», debajo de 1024 px). `scripts/responsive-check.sh` abre cada pantalla en un **Chrome real** a 375 y 768 px, y falla si algo se desplaza de costado o queda escondido.
+- **Por qué:** un primer arreglo pasaba las pruebas y seguía roto en pantalla, porque jsdom no aplica CSS.
 
 ### ADR-016 · Idioma
 - El código va en inglés. Los valores que fija el PDF se respetan textualmente (roles, estados, prefijo `tbq_`, `LedgerSentinel`, el JSON de RF9). Los textos para el usuario van en español.

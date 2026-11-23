@@ -24,7 +24,7 @@ src/
 ├── server.ts, app.ts   arranque y composición (las dependencias se inyectan en buildApp, así se prueban)
 ├── config/             variables de entorno validadas con Zod: si falta una, no arranca y la nombra
 ├── routes/             ENTRADA: endpoints del BFF (session.ts, health.ts)
-├── clients/            SALIDA: cliente HTTP tipado hacia la API (bankingApi.ts), con timeout de 5 s
+├── clients/            SALIDA: cliente HTTP tipado hacia la API (bankingApi.ts); el login usa timeout de 5 s y el proxy `/api/*`, `API_TIMEOUT_MS`
 │   └── generated/      tipos generados desde api/openapi.yaml (no se editan a mano)
 ├── plugins/            transversal: correlación, CSRF, errores problem+json, cookie de sesión, helmet, proxy, SPA
 └── shared/             problem+json
@@ -41,6 +41,7 @@ src/
 | `BFF_PORT` | Puerto (por ejemplo, `3000`) |
 | `API_BASE_URL` | URL de la API Java (por ejemplo, `http://localhost:8080`) |
 | `API_TIMEOUT_MS` | Espera máxima por la API, en ms (entero positivo). Por defecto 10000 solo si `NODE_ENV` no es `production`; en producción es obligatoria. Si se vence, responde 504 `UPSTREAM_TIMEOUT` y no borra la sesión |
+| `BFF_LOGIN_RATE_LIMIT_PER_MINUTE`, `BFF_API_RATE_LIMIT_PER_MINUTE` | Logins por IP y mutaciones por usuario, por minuto. Por defecto 10 y 60 solo si `NODE_ENV` no es `production`; en producción son obligatorias |
 | `BFF_SESSION_KEY` | Clave de la cookie cifrada: 64 caracteres hex (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
 | `BFF_COOKIE_SECURE` | `true` en producción (HTTPS); `false` solo en local |
 | `FRONTEND_DIST` *(opcional)* | Carpeta del frontend compilado, para servirlo desde el mismo origen |
@@ -66,7 +67,7 @@ npm test
 - **Contrato:** las respuestas de `/bff/session` se validan contra `api/bff.openapi.yaml`.
 
 ## Imagen Docker
-La imagen compila el frontend y lo sirve desde el mismo origen (`FRONTEND_DIST=/app/public`). El código del frontend está fuera de `bff/`, así que entra como contexto con nombre. Desde `app/`:
+La imagen compila el frontend y lo sirve desde el mismo origen (`FRONTEND_DIST=/app/public`). El código del frontend está fuera de `bff/`, así que entra como contexto con nombre. Desde la raíz del repositorio:
 ```bash
 docker build --build-context frontend=frontend -t banking-bff bff
 docker run --rm -p 3000:3000 --env-file bff/.env banking-bff

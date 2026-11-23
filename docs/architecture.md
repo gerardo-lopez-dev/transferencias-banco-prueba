@@ -29,7 +29,10 @@ El backend es un **monolito modular**: un solo despliegue, dividido en módulos 
 |---|---|---|
 | `authentication` | Login, JWT, usuarios y roles | `authentication` |
 | `audit` | Registro inmutable de quién hizo qué y cuándo | `audit` |
-| `accounts`, `transfers`, `claims` | Próximas historias | uno por módulo |
+| `accounts` | Cuentas, saldos y movimientos | `accounts` |
+| `transfers` | Transferencias, reversas e idempotencia; incluye el outbox | `transfers` |
+| `notifications` | Avisos al cliente a partir del outbox | `notifications` |
+| `claims` | Asistente de reclamos (clasificación) | — |
 | `shared` | Piezas transversales: seguridad, errores, correlación, configuración | — |
 
 ### 2.3 Estructura de cada módulo (ejemplo: `authentication`)
