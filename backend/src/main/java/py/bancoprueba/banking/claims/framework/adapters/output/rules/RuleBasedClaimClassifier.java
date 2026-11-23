@@ -24,8 +24,8 @@ public class RuleBasedClaimClassifier implements FallbackClaimClassifier {
 	}
 
 	private static final List<Rule> RULES = List.of(
-			rule(Category.FRAUDE, "no reconozco", "no autorice", "no autoriz", "robo", "robaron", "robar", "estaf",
-					"hackearon", "hackeo", "phishing", "fraude", "clonaron", "suplant"),
+			rule(Category.FRAUDE, "no reconozco", "no autorice", "no autoriz", "sin autorizacion", "sin mi autorizacion",
+					"robo", "robaron", "robar", "estaf", "hackearon", "hackeo", "phishing", "fraude", "clonaron", "suplant"),
 			rule(Category.TARJETA, "tarjeta", "plastico", "cajero", "debito automatico"),
 			rule(Category.TRANSFERENCIA, "transferencia", "transferi", "transfer", "no llego", "destinatario"),
 			rule(Category.CUENTA, "cuenta", "saldo", "bloquead", "clave", "acceso"));
