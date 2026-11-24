@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -47,11 +47,17 @@ function mockList(...pages: unknown[][]) {
   )
 }
 
-/** Records the reversal request (body text, or '' when none) and answers with `respond`. */
+/**
+ * Records the reversal body and answers with `respond`. Like the BFF, it rejects a POST that is not JSON
+ * (CSRF, ADR-019).
+ */
 function mockReversal(respond: () => Response) {
   const bodies: string[] = []
   server.use(
     http.post(url('/api/v1/operations/transfers/t1/reversal'), async ({ request }) => {
+      if (request.headers.get('Content-Type') !== 'application/json') {
+        return HttpResponse.json({ code: 'UNSUPPORTED_MEDIA_TYPE' }, { status: 415 })
+      }
       bodies.push(await request.text())
       return respond()
     }),
@@ -61,8 +67,11 @@ function mockReversal(respond: () => Response) {
 
 const render = () => renderApp([{ path: '/operaciones', element: <OperationsPage /> }], '/operaciones')
 
+/** jsdom applies no CSS, so cards and table are both in the DOM: scope row assertions to the table. */
+const inTable = async () => within(await screen.findByRole('table'))
+
 async function openDialog() {
-  await userEvent.click(await screen.findByRole('button', { name: 'Reversar' }))
+  await userEvent.click((await inTable()).getByRole('button', { name: 'Reversar' }))
   return screen.findByRole('alertdialog')
 }
 
@@ -72,10 +81,55 @@ describe('OperationsPage', () => {
     render()
     expect(await screen.findByText('Transferencias de las últimas 24 horas')).toBeInTheDocument()
     expect(await screen.findAllByTestId('operation-row')).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: 'Reversar' })).toHaveLength(1)
-    expect(screen.getByText('cliente1')).toBeInTheDocument()
-    expect(screen.getByText('—')).toBeInTheDocument()
-    expect(screen.getByText('No podés transferir a la misma cuenta.')).toBeInTheDocument()
+    const table = await inTable()
+    expect(table.getAllByRole('button', { name: 'Reversar' })).toHaveLength(1)
+    expect(table.getByText('cliente1')).toBeInTheDocument()
+    expect(table.getByText('—')).toBeInTheDocument()
+    expect(table.getByText('No podés transferir a la misma cuenta.')).toBeInTheDocument()
+  })
+
+  it('card view shows amount and status, and its Reversar opens the same reversal dialog', async () => {
+    mockList([open, rejected])
+    const bodies = mockReversal(() => HttpResponse.json(reversed))
+    render()
+    const cards = await screen.findAllByTestId('operation-card')
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!).toHaveTextContent('PYG 500.000')
+    expect(within(cards[0]!).getByText('Completada')).toBeInTheDocument()
+    expect(cards[1]!).toHaveTextContent('Rechazada')
+    expect(within(cards[1]!).queryByRole('button', { name: 'Reversar' })).not.toBeInTheDocument()
+    await userEvent.click(within(cards[0]!).getByRole('button', { name: 'Reversar' }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
+    expect(await screen.findByText('Transferencia reversada.')).toBeInTheDocument()
+    expect(bodies).toEqual(['{}'])
+  })
+
+  it('shows both amounts on a cross-currency row and card', async () => {
+    const cross = { ...open, id: 't5', amount: '1500000', creditedAmount: '202.70', creditedCurrency: 'USD', exchangeRate: '7400', rateSide: 'SELL' }
+    mockList([cross, open])
+    render()
+    const rows = await screen.findAllByTestId('operation-row')
+    expect(rows[0]!).toHaveTextContent('PYG 1.500.000 → USD 202,70')
+    expect(rows[1]!).toHaveTextContent('PYG 500.000')
+    expect(rows[1]!).not.toHaveTextContent('→ USD')
+    expect(screen.getAllByTestId('operation-card')[0]!).toHaveTextContent('PYG 1.500.000 → USD 202,70')
+  })
+
+  it('the reversal confirmation says what is debited from the destination and returned to the source', async () => {
+    const cross = { ...open, amount: '1500000', creditedAmount: '202.70', creditedCurrency: 'USD', exchangeRate: '7400', rateSide: 'SELL' }
+    mockList([cross])
+    render()
+    const dialog = await openDialog()
+    expect(dialog).toHaveTextContent('Se debitan USD 202,70 de la cuenta de destino y se devuelven PYG 1.500.000 a la de origen.')
+  })
+
+  it('the reversal confirmation of a same-currency transfer is unchanged', async () => {
+    mockList([open])
+    render()
+    const dialog = await openDialog()
+    expect(dialog).toHaveTextContent('PYG 500.000 de ****1234 a ****4321. Se devuelve el dinero a la cuenta de origen.')
+    expect(dialog).not.toHaveTextContent('Se debitan')
   })
 
   it('shows the empty message', async () => {
@@ -104,18 +158,18 @@ describe('OperationsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
     expect(await screen.findByText('Transferencia reversada.')).toBeInTheDocument()
     expect(JSON.parse(bodies[0]!)).toEqual({ reason: 'Error del cliente' })
-    expect(await screen.findByText(/Reversada el/)).toBeInTheDocument()
+    expect(await screen.findAllByText(/Reversada el/)).not.toHaveLength(0)
     expect(screen.queryByRole('button', { name: 'Reversar' })).not.toBeInTheDocument()
   })
 
-  it('omits the body when no reason is typed', async () => {
+  it('sends an empty JSON object when no reason is typed', async () => {
     mockList([open], [reversed])
     const bodies = mockReversal(() => HttpResponse.json(reversed))
     render()
     await openDialog()
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
     await screen.findByText('Transferencia reversada.')
-    expect(bodies).toEqual([''])
+    expect(bodies).toEqual(['{}'])
   })
 
   it('on 409 warns and refreshes the list', async () => {
@@ -125,7 +179,7 @@ describe('OperationsPage', () => {
     await openDialog()
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
     expect(await screen.findByText('Esta transferencia ya estaba reversada.')).toBeInTheDocument()
-    expect(await screen.findByText(/Reversada el/)).toBeInTheDocument()
+    expect(await screen.findAllByText(/Reversada el/)).not.toHaveLength(0)
   })
 
   it.each([

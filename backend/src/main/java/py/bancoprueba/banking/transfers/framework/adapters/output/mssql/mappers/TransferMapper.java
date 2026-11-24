@@ -1,13 +1,17 @@
 package py.bancoprueba.banking.transfers.framework.adapters.output.mssql.mappers;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 
 import py.bancoprueba.banking.accounts.domain.vo.Currency;
 import py.bancoprueba.banking.accounts.domain.vo.Money;
 import py.bancoprueba.banking.transfers.domain.entity.Transfer;
+import py.bancoprueba.banking.transfers.domain.vo.Conversion;
+import py.bancoprueba.banking.transfers.domain.vo.RateSide;
 import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
 import py.bancoprueba.banking.transfers.domain.vo.TransferStatus;
 import py.bancoprueba.banking.transfers.framework.adapters.output.mssql.data.TransferData;
@@ -27,7 +31,7 @@ public final class TransferMapper {
 				data.getCreatedAt().toInstant(ZoneOffset.UTC),
 				data.getCompletedAt() == null ? null : data.getCompletedAt().toInstant(ZoneOffset.UTC),
 				data.getReversedAt() == null ? null : data.getReversedAt().toInstant(ZoneOffset.UTC),
-				data.getReversedBy(), data.getReversalReason());
+				data.getReversedBy(), data.getReversalReason(), conversion(data));
 	}
 
 	public static TransferData toData(Transfer transfer) {
@@ -35,7 +39,37 @@ public final class TransferMapper {
 				transfer.destinationAccountId(), transfer.destinationLast4(), transfer.amount().amount(),
 				transfer.amount().currency().name(), transfer.description(), transfer.status().name(),
 				reason(transfer), utc(transfer.createdAt()), utcOrNull(transfer.completedAt()),
-				utcOrNull(transfer.reversedAt()), transfer.reversedBy(), transfer.reversalReason());
+				utcOrNull(transfer.reversedAt()), transfer.reversedBy(), transfer.reversalReason(), rateId(transfer), rate(transfer), side(transfer),
+				credited(transfer), creditedCurrency(transfer));
+	}
+
+	/** The five conversion columns are all null (same currency) or all present. */
+	private static Conversion conversion(TransferData data) {
+		if (data.getExchangeRateId() == null) {
+			return null;
+		}
+		return new Conversion(data.getExchangeRateId(), data.getExchangeRate(), RateSide.valueOf(data.getRateSide()),
+				new Money(data.getCreditedAmount(), Currency.valueOf(data.getCreditedCurrency())));
+	}
+
+	public static UUID rateId(Transfer transfer) {
+		return transfer.conversion() == null ? null : transfer.conversion().rateId();
+	}
+
+	public static BigDecimal rate(Transfer transfer) {
+		return transfer.conversion() == null ? null : transfer.conversion().rate();
+	}
+
+	public static String side(Transfer transfer) {
+		return transfer.conversion() == null ? null : transfer.conversion().side().name();
+	}
+
+	public static BigDecimal credited(Transfer transfer) {
+		return transfer.conversion() == null ? null : transfer.conversion().credited().amount();
+	}
+
+	public static String creditedCurrency(Transfer transfer) {
+		return transfer.conversion() == null ? null : transfer.conversion().credited().currency().name();
 	}
 
 	/** The UTC wall-clock time of a DATETIME2 column, as an instant. */

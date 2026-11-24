@@ -49,15 +49,17 @@ public class PostTransferInputPort implements PostTransferUseCase {
 	}
 
 	@Override
-	public PostingResult post(UUID sourceId, UUID destinationId, Money amount, UUID transferId, String description) {
-		return move(sourceId, destinationId, amount, transferId, description, Wording.TRANSFER);
+	public PostingResult post(UUID sourceId, UUID destinationId, Money debit, Money credit, UUID transferId,
+			String description) {
+		return move(sourceId, destinationId, debit, credit, transferId, description, Wording.TRANSFER);
 	}
 
 	@Override
-	public PostingResult postReversal(UUID originalSourceId, UUID originalDestinationId, Money amount,
-			UUID transferId) {
-		// The money goes back: the original destination is debited and the original source is credited.
-		return move(originalDestinationId, originalSourceId, amount, transferId, null, Wording.REVERSAL);
+	public PostingResult postReversal(UUID originalSourceId, UUID originalDestinationId, Money debited,
+			Money credited, UUID transferId) {
+		// The money goes back: the original destination is debited what it received (credited) and the original
+		// source is credited what it paid (debited).
+		return move(originalDestinationId, originalSourceId, credited, debited, transferId, null, Wording.REVERSAL);
 	}
 
 	/** The fixed text of the two entries of a posting: «... a ****dest» on the debit and «... de ****src» on the credit. */
@@ -77,16 +79,17 @@ public class PostTransferInputPort implements PostTransferUseCase {
 	}
 
 	/** The one place where two accounts are locked, changed and written down, for a transfer and for its reversal. */
-	private PostingResult move(UUID sourceId, UUID destinationId, Money amount, UUID transferId, String description,
-			Wording wording) {
+	private PostingResult move(UUID sourceId, UUID destinationId, Money debitAmount, Money creditAmount,
+			UUID transferId, String description, Wording wording) {
 		Objects.requireNonNull(sourceId, "sourceId");
 		Objects.requireNonNull(destinationId, "destinationId");
-		Objects.requireNonNull(amount, "amount");
+		Objects.requireNonNull(debitAmount, "debit");
+		Objects.requireNonNull(creditAmount, "credit");
 		Objects.requireNonNull(transferId, "transferId");
 		if (sourceId.equals(destinationId)) {
 			throw new IllegalArgumentException("Source and destination must be different accounts");
 		}
-		if (amount.isZero()) {
+		if (debitAmount.isZero() || creditAmount.isZero()) {
 			throw new InvalidMoneyException("The amount of a transfer must be greater than zero");
 		}
 		// One fixed order for everybody (UUID.compareTo): two transfers A->B and B->A lock A first, never in a cycle.
@@ -97,16 +100,16 @@ public class PostTransferInputPort implements PostTransferUseCase {
 		Account destination = pick(locked, destinationId);
 
 		// The balances were read under the lock: the debit is checked against the real balance.
-		Account debited = source.debit(amount);
-		Account credited = destination.credit(amount);
+		Account debited = source.debit(debitAmount);
+		Account credited = destination.credit(creditAmount);
 		accounts.updateBalance(debited);
 		accounts.updateBalance(credited);
 
 		Instant now = clock.instant();
-		LedgerEntry debit = new LedgerEntry(UUID.randomUUID(), source.id(), EntryType.DEBIT, amount,
+		LedgerEntry debit = new LedgerEntry(UUID.randomUUID(), source.id(), EntryType.DEBIT, debitAmount,
 				debited.balance(), describe(wording.debitText + destination.number().masked(), description),
 				destination.number(), destination.id(), transferId, now);
-		LedgerEntry credit = new LedgerEntry(UUID.randomUUID(), destination.id(), EntryType.CREDIT, amount,
+		LedgerEntry credit = new LedgerEntry(UUID.randomUUID(), destination.id(), EntryType.CREDIT, creditAmount,
 				credited.balance(), describe(wording.creditText + source.number().masked(), description),
 				source.number(), source.id(), transferId, now);
 		entries.append(debit);

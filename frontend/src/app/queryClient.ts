@@ -14,8 +14,14 @@ export function createQueryClient(): QueryClient {
           failureCount < 1 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
         refetchOnWindowFocus: false,
       },
-      // Money mutations must never be retried automatically (CONSTITUTION VI-bis).
-      mutations: { retry: false },
+      mutations: {
+        // Money mutations must never be retried automatically (CONSTITUTION VI-bis).
+        retry: false,
+        // Never pause a mutation while offline: TanStack would hold it and send it alone when the
+        // network returns. With 'always', fetch fails at once with a TypeError, which
+        // `isUncertainOutcome` treats as uncertain, so the user retries by hand with the same key.
+        networkMode: 'always',
+      },
     },
   })
   return client

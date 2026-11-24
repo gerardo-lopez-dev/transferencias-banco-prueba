@@ -30,7 +30,7 @@ Todo valor que cambia entre entornos se lee de una **variable de entorno**. En `
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | Perfil: `local` (desarrollo) o `prod` | `local` |
 | `SERVER_PORT` | Puerto HTTP | `8080` |
-| `MANAGEMENT_PORT` | Puerto del actuator (salud) | `8081` |
+| `MANAGEMENT_PORT` | Puerto del actuator (salud y métricas) | `8081` |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | Conexión a SQL Server | ver `.env.example` |
 | `JWT_SECRET` | Clave de firma del JWT: base64, de **al menos 32 bytes** | `openssl rand -base64 48` |
 | `JWT_TTL` *(opcional)* | Duración del token; como máximo `PT15M` | `PT15M` |

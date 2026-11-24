@@ -20,10 +20,18 @@ import { formatDateTime } from '../../shared/dates'
 import { messageFor } from '../../shared/errors'
 import { formatMoney } from '../../shared/money'
 import { ErrorAlert, Pagination, StatusBadge } from '../transfers/parts'
-import { statusNote, usePageParam } from '../transfers/view'
+import { creditedLabel, statusNote, transferAmountLabel, usePageParam } from '../transfers/view'
 import { useRecentTransfers, useReverseTransfer, type OperatorTransfer } from './api'
 
 const REASON_MAX = 140
+
+function reversalSummary(transfer: OperatorTransfer): string {
+  const sent = formatMoney(transfer.amount, transfer.currency)
+  const credited = creditedLabel(transfer)
+  const accounts = `de ${transfer.sourceMaskedNumber} a ${transfer.destinationMaskedNumber}`
+  if (!credited) return `${sent} ${accounts}. Se devuelve el dinero a la cuenta de origen.`
+  return `${sent} ${accounts}. Se debitan ${credited} de la cuenta de destino y se devuelven ${sent} a la de origen.`
+}
 
 function ReverseDialog({ transfer, onClose }: { transfer: OperatorTransfer | null; onClose: () => void }) {
   const [reason, setReason] = useState('')
@@ -68,9 +76,7 @@ function ReverseDialog({ transfer, onClose }: { transfer: OperatorTransfer | nul
         <AlertDialogHeader>
           <AlertDialogTitle>Reversar transferencia</AlertDialogTitle>
           <AlertDialogDescription>
-            {transfer
-              ? `${formatMoney(transfer.amount, transfer.currency)} de ${transfer.sourceMaskedNumber} a ${transfer.destinationMaskedNumber}. Se devuelve el dinero a la cuenta de origen.`
-              : ''}
+            {transfer ? reversalSummary(transfer) : ''}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="space-y-2">
@@ -114,8 +120,8 @@ function Row({ transfer, onReverse }: { transfer: OperatorTransfer; onReverse: (
       <TableCell className="font-mono whitespace-nowrap">
         {transfer.sourceMaskedNumber} → {transfer.destinationMaskedNumber}
       </TableCell>
-      <TableCell className="text-right whitespace-nowrap tabular-nums">
-        {formatMoney(transfer.amount, transfer.currency)}
+      <TableCell className="text-right whitespace-normal tabular-nums">
+        {transferAmountLabel(transfer)}
       </TableCell>
       <TableCell>
         <StatusBadge status={transfer.status} />
@@ -129,6 +135,29 @@ function Row({ transfer, onReverse }: { transfer: OperatorTransfer; onReverse: (
         )}
       </TableCell>
     </TableRow>
+  )
+}
+
+function OperationCard({ transfer, onReverse }: { transfer: OperatorTransfer; onReverse: () => void }) {
+  const note = statusNote(transfer)
+  return (
+    <li data-testid="operation-card" className="space-y-2 rounded-lg border bg-card p-4 break-words">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-lg font-semibold tabular-nums">{transferAmountLabel(transfer)}</span>
+        <StatusBadge status={transfer.status} />
+      </div>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      <p className="text-sm text-muted-foreground">{formatDateTime(transfer.createdAt)}</p>
+      <p className="text-sm">{transfer.customerUsername ?? '—'}</p>
+      <p className="font-mono text-sm">
+        {transfer.sourceMaskedNumber} → {transfer.destinationMaskedNumber}
+      </p>
+      {transfer.reversible && (
+        <Button variant="outline" className="w-full" onClick={onReverse}>
+          Reversar
+        </Button>
+      )}
+    </li>
   )
 }
 
@@ -153,23 +182,30 @@ export function OperationsPage() {
   } else {
     body = (
       <>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Origen → Destino</TableHead>
-              <TableHead className="text-right">Monto</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead className="text-right">Acción</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {recent.data.items.map((t) => (
-              <Row key={t.id} transfer={t} onReverse={() => setSelected(t)} />
-            ))}
-          </TableBody>
-        </Table>
+        <ul data-testid="operation-cards" className="space-y-3 lg:hidden">
+          {recent.data.items.map((t) => (
+            <OperationCard key={t.id} transfer={t} onReverse={() => setSelected(t)} />
+          ))}
+        </ul>
+        <div className="hidden lg:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Origen → Destino</TableHead>
+                <TableHead className="text-right">Monto</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead className="text-right">Acción</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recent.data.items.map((t) => (
+                <Row key={t.id} transfer={t} onReverse={() => setSelected(t)} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
         <Pagination page={recent.data.page} totalPages={recent.data.totalPages} onPage={setPage} />
       </>
     )

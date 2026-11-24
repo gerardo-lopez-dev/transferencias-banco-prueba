@@ -127,17 +127,6 @@ class TransferRulesTest {
 	}
 
 	@Test
-	void otherCurrencyDestinationIsRejected() {
-		Account source = db.account(customer, "PYG", "1000");
-		Account destination = db.account(otherCustomer, "USD", "10.00");
-
-		assertThat(reasonOf(transfer(customer, source, destination.number(), "100")))
-			.isEqualTo(RejectionReason.CURRENCY_MISMATCH);
-		assertNothingMoved(source);
-		assertThat(db.balance(destination)).isEqualByComparingTo("10.00");
-	}
-
-	@Test
 	void inactiveSourceIsRejected() {
 		Account source = db.account(customer, "PYG", "1000", "INACTIVE");
 		Account destination = db.account(otherCustomer, "PYG", "0");

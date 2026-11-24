@@ -17,6 +17,9 @@ export const KNOWN_ERROR_CODES = [
   'REVERSAL_WINDOW_EXPIRED',
   'TRANSFER_NOT_REVERSIBLE',
   'REVERSAL_INSUFFICIENT_FUNDS',
+  'RATE_LIMITED',
+  'EXCHANGE_RATE_UNAVAILABLE',
+  'AMOUNT_TOO_SMALL',
 ] as const
 export type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number]
 
@@ -58,6 +61,12 @@ function messageForCode(code: KnownErrorCode): string {
       return 'Solo se pueden reversar transferencias completadas.'
     case 'REVERSAL_INSUFFICIENT_FUNDS':
       return 'La cuenta de destino no tiene saldo para devolver el dinero.'
+    case 'RATE_LIMITED':
+      return 'Demasiados intentos. Esperá un momento y volvé a probar.'
+    case 'EXCHANGE_RATE_UNAVAILABLE':
+      return 'No hay un tipo de cambio disponible. Probá más tarde.'
+    case 'AMOUNT_TOO_SMALL':
+      return 'El monto es demasiado chico para convertirlo a la moneda del destino.'
     default: {
       const unreachable: never = code
       return unreachable
@@ -81,9 +90,12 @@ export function messageForRejection(reason: string): string {
   return isKnownCode(reason) ? messageForCode(reason) : GENERIC_MESSAGE
 }
 
-/** Shown when a transfer may or may not have been applied (timeout, network failure, 502/503/504). */
+/**
+ * Shown when a transfer may or may not have been applied (timeout, network failure, 502/503/504).
+ * The key lives only in this screen: leaving it loses the key, so a new attempt could debit twice.
+ */
 export const TRANSFER_UNCERTAIN_MESSAGE =
-  'No pudimos confirmar la transferencia. Podés reintentar: no se va a debitar dos veces.'
+  'No pudimos confirmar la transferencia. Si reintentás desde esta pantalla, no se va a debitar dos veces. Si salís, revisá «Mis transferencias» antes de cargarla de nuevo.'
 
 /**
  * True when the outcome of a money mutation is unknown, so the same request (same idempotency key)

@@ -9,12 +9,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static py.bancoprueba.banking.support.ContractAssertions.conformsToContract;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -82,9 +85,8 @@ class AccountEntriesControllerTest {
 			.andReturn().getResponse().getContentAsString();
 
 		JsonNode items = json.readTree(body).get("items");
-		for (int i = 0; i < items.size() - 1; i++) {
-			assertThat(items.get(i).get("occurredAt").asString()).isGreaterThan(items.get(i + 1).get("occurredAt").asString());
-		}
+		List<String> occurredAt = items.valueStream().map(item -> item.get("occurredAt").asString()).toList();
+		assertThat(occurredAt).as("occurredAt, newest first").isSortedAccordingTo(Comparator.reverseOrder()).doesNotHaveDuplicates();
 		assertThat(items.get(0).get("occurredAt").asString()).endsWith("Z");
 		assertThat(body).doesNotContain(FULL_NUMBERS);
 	}
@@ -116,17 +118,18 @@ class AccountEntriesControllerTest {
 		boolean withCounterparty = false;
 		boolean withoutCounterparty = false;
 		for (JsonNode item : items) {
-			assertThat(item.get("id").asString()).isNotBlank();
-			assertThat(item.get("type").asString()).isIn("DEBIT", "CREDIT");
-			assertThat(item.get("amount").asString()).matches("^[1-9]\\d*$");
-			assertThat(item.get("balanceAfter").asString()).matches("^\\d+$");
-			assertThat(item.get("description").asString()).isNotBlank();
+			String id = item.get("id").asString();
+			assertThat(id).as("entry id").isNotBlank();
+			assertThat(item.get("type").asString()).as("entry %s type", id).isIn("DEBIT", "CREDIT");
+			assertThat(item.get("amount").asString()).as("entry %s amount", id).matches("^[1-9]\\d*$");
+			assertThat(item.get("balanceAfter").asString()).as("entry %s balanceAfter", id).matches("^\\d+$");
+			assertThat(item.get("description").asString()).as("entry %s description", id).isNotBlank();
 			if (item.get("counterpartyMaskedNumber").isNull()) {
 				withoutCounterparty = true;
 			}
 			else {
 				withCounterparty = true;
-				assertThat(item.get("counterpartyMaskedNumber").asString()).isEqualTo("****4321");
+				assertThat(item.get("counterpartyMaskedNumber").asString()).as("entry %s counterparty", id).isEqualTo("****4321");
 			}
 		}
 		assertThat(withCounterparty).isTrue();
@@ -140,8 +143,9 @@ class AccountEntriesControllerTest {
 			.andReturn().getResponse().getContentAsString();
 
 		for (JsonNode item : json.readTree(body).get("items")) {
-			assertThat(item.get("amount").asString()).matches("^\\d+\\.\\d{2}$");
-			assertThat(item.get("balanceAfter").asString()).matches("^\\d+\\.\\d{2}$");
+			String id = item.get("id").asString();
+			assertThat(item.get("amount").asString()).as("entry %s amount", id).matches("^\\d+\\.\\d{2}$");
+			assertThat(item.get("balanceAfter").asString()).as("entry %s balanceAfter", id).matches("^\\d+\\.\\d{2}$");
 		}
 		assertThat(json.readTree(body).get("items").get(0).get("balanceAfter").asString()).isEqualTo("2500.00");
 	}
@@ -190,13 +194,12 @@ class AccountEntriesControllerTest {
 	}
 
 	/** These requests break the contract on purpose, so only the status and the problem body are checked. */
-	@Test
-	void sizeOutOfRangeGets400() throws Exception {
-		for (String size : new String[] { "0", "101", "-1" }) {
-			entries(ANA_PYG, "?size=" + size).andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-				.andExpect(jsonPath("$.errors[0].field").value("size"));
-		}
+	@ParameterizedTest
+	@ValueSource(strings = { "0", "101", "-1" })
+	void sizeOutOfRangeGets400(String size) throws Exception {
+		entries(ANA_PYG, "?size=" + size).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+			.andExpect(jsonPath("$.errors[0].field").value("size"));
 	}
 
 	@Test
@@ -206,13 +209,11 @@ class AccountEntriesControllerTest {
 			.andExpect(jsonPath("$.errors[0].field").value("page"));
 	}
 
-	@Test
-	void malformedParametersGet400() throws Exception {
-		for (String query : new String[] { "?from=10-11-2026", "?to=not-a-date", "?from=2026-13-40", "?page=abc",
-				"?size=ten" }) {
-			entries(ANA_PYG, query).andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-		}
+	@ParameterizedTest
+	@ValueSource(strings = { "?from=10-11-2026", "?to=not-a-date", "?from=2026-13-40", "?page=abc", "?size=ten" })
+	void malformedParametersGet400(String query) throws Exception {
+		entries(ANA_PYG, query).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	/** Required by the PDF: another customer's entries are a 404 identical to a non-existent account. */

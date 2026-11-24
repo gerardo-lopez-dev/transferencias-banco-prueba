@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney, maskNumber, normalizeAmount } from './money'
+import { formatMoney, formatRate, normalizeAmount } from './money'
 
 // Intl uses a non-breaking space between the code and the number: normalise it for the asserts.
 const plain = (text: string) => text.replace(/\s/g, ' ')
@@ -22,6 +22,8 @@ describe('normalizeAmount', () => {
   it.each([
     ['1500000', 'PYG', '1500000'],
     ['1.500.000', 'PYG', '1500000'],
+    ['1.000', 'PYG', '1000'],
+    ['150.000', 'PYG', '150000'],
     ['007', 'PYG', '7'],
     ['10', 'USD', '10.00'],
     ['10,5', 'USD', '10.50'],
@@ -36,6 +38,13 @@ describe('normalizeAmount', () => {
     ['', 'PYG'],
     ['0', 'PYG'],
     ['-5', 'PYG'],
+    ['1000.50', 'PYG'],
+    ['1.0000', 'PYG'],
+    ['1.00', 'PYG'],
+    ['10.000.0', 'PYG'],
+    ['.500', 'PYG'],
+    ['1..000', 'PYG'],
+    ['1.000.', 'PYG'],
     ['abc', 'USD'],
     ['10,555', 'USD'],
     ['0,00', 'USD'],
@@ -49,8 +58,9 @@ describe('normalizeAmount', () => {
   })
 })
 
-describe('maskNumber', () => {
-  it('shows only the last four digits', () => {
-    expect(maskNumber('2000004321')).toBe('****4321')
+describe('formatRate', () => {
+  it('formats the rate text in es-PY without going through number', () => {
+    expect(formatRate('7400')).toBe('7.400')
+    expect(formatRate('7300.5')).toBe('7.300,5')
   })
 })

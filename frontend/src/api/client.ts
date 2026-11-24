@@ -13,6 +13,8 @@ export type ReversalRequest = components['schemas']['ReversalRequest']
 export type ClaimClassification = components['schemas']['ClaimClassification']
 export type ClaimRequest = components['schemas']['ClaimRequest']
 export type TransferRequest = components['schemas']['TransferRequest']
+export type TransferQuoteRequest = components['schemas']['TransferQuoteRequest']
+export type TransferQuote = components['schemas']['TransferQuote']
 
 type FieldErrors = Problem['errors']
 

@@ -116,7 +116,7 @@ class TransferReversalTest {
 		Account source = account(SOURCE_ID, "1000001234", "1500000");
 		LedgerEntry debit = entry(DESTINATION_ID, EntryType.DEBIT, "0");
 		LedgerEntry credit = entry(SOURCE_ID, EntryType.CREDIT, "1500000");
-		when(postTransfer.postReversal(SOURCE_ID, DESTINATION_ID, pyg("1500000"), completed.id()))
+		when(postTransfer.postReversal(SOURCE_ID, DESTINATION_ID, pyg("1500000"), pyg("1500000"), completed.id()))
 			.thenAnswer(invocation -> {
 				calls.add("post");
 				return new PostingResult(destination, source, debit, credit);
@@ -252,7 +252,7 @@ class TransferReversalTest {
 
 	@Test
 	void aDestinationWithoutTheMoneyRefusesTheReversalAndNothingIsWritten() {
-		when(postTransfer.postReversal(SOURCE_ID, DESTINATION_ID, pyg("1500000"), completed.id()))
+		when(postTransfer.postReversal(SOURCE_ID, DESTINATION_ID, pyg("1500000"), pyg("1500000"), completed.id()))
 			.thenAnswer(invocation -> {
 				calls.add("post");
 				throw new InsufficientFundsException();
@@ -280,7 +280,7 @@ class TransferReversalTest {
 
 	@Test
 	void anUnexpectedFailureWhileMovingTheMoneyPropagatesAndWritesNothing() {
-		when(postTransfer.postReversal(any(), any(), any(), any())).thenThrow(new IllegalStateException("db down"));
+		when(postTransfer.postReversal(any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("db down"));
 
 		assertThatThrownBy(() -> reversalAt(COMPLETED.plusSeconds(60)).reverse(command(completed.id())))
 			.isInstanceOf(IllegalStateException.class);

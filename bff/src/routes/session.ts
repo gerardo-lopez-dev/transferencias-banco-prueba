@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { BankingApiClient } from '../clients/bankingApi.js';
 import { sendProblem } from '../shared/problem.js';
@@ -8,7 +8,10 @@ const loginRequestSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
-const session: FastifyPluginAsync<{ bankingApi: BankingApiClient }> = async (app, { bankingApi }) => {
+const session: FastifyPluginAsync<{ bankingApi: BankingApiClient; loginRateLimitPerMinute: number }> = async (
+  app,
+  { bankingApi, loginRateLimitPerMinute },
+) => {
   app.get('/bff/session', async (request, reply) => {
     const { session } = request;
     const username = session.get('username');
@@ -26,7 +29,14 @@ const session: FastifyPluginAsync<{ bankingApi: BankingApiClient }> = async (app
     return reply.code(204).send();
   });
 
-  app.post('/bff/session', async (request, reply) => {
+  // Keyed by the connection address, never by Forwarded/X-Forwarded-For (CONSTITUTION §II.7).
+  const loginRateLimit = {
+    max: loginRateLimitPerMinute,
+    timeWindow: '1 minute',
+    keyGenerator: (request: FastifyRequest) => request.socket.remoteAddress ?? 'unknown',
+  };
+
+  app.post('/bff/session', { config: { rateLimit: loginRateLimit } }, async (request, reply) => {
     const body = loginRequestSchema.safeParse(request.body);
     if (!body.success) {
       return sendProblem(request, reply, 400, 'INVALID_REQUEST', 'Solicitud inválida', 'Usuario y contraseña son obligatorios.');

@@ -130,6 +130,34 @@ class OperationsControllerTest {
 	}
 
 	@Test
+	void aConvertedTransferShowsWhatWasCreditedAndTheRateAndItsReversalReturnsIt() throws Exception {
+		Account usd = db.account(db.customer(), "USD", "0.00");
+		TransferResult result = transferMoney.transfer(new TransferCommand(customer,
+				new IdempotencyKey(UUID.randomUUID()), source.id(), usd.number(), "1500000", null));
+		Transfer converted = ((TransferResult.Completed) result).transfer();
+
+		mvc.perform(get(OPERATIONS + "?size=1").header(HttpHeaders.AUTHORIZATION, operator))
+			.andExpect(status().isOk())
+			.andExpect(conformsToContract())
+			.andExpect(jsonPath("$.items[0].id").value(converted.id().toString()))
+			.andExpect(jsonPath("$.items[0].creditedAmount").value("202.70"))
+			.andExpect(jsonPath("$.items[0].creditedCurrency").value("USD"))
+			.andExpect(jsonPath("$.items[0].exchangeRate").value("7400"))
+			.andExpect(jsonPath("$.items[0].rateSide").value("SELL"));
+
+		mvc.perform(post(OPERATIONS + "/" + converted.id() + "/reversal").header(HttpHeaders.AUTHORIZATION, operator)
+			.contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+			.content("{}"))
+			.andExpect(status().isOk())
+			.andExpect(conformsToContract())
+			.andExpect(jsonPath("$.status").value("REVERSADA"))
+			.andExpect(jsonPath("$.creditedAmount").value("202.70"))
+			.andExpect(jsonPath("$.rateSide").value("SELL"));
+		assertThat(db.balance(source)).isEqualByComparingTo("5000000");
+		assertThat(db.balance(usd)).isEqualByComparingTo("0.00");
+	}
+
+	@Test
 	void aCustomerWithoutUserHasANullUsernameInsteadOfBreakingTheList() throws Exception {
 		UUID noUser = db.customer();
 		Account theirSource = db.account(noUser, "PYG", "1000");

@@ -44,6 +44,13 @@ banking:
     max-attempts: 8
     # Wait after the first failure; it doubles on each one, with a ceiling of 5 minutes.
     base-backoff: PT2S
+  authentication:
+    login-throttle:
+      # After this many consecutive failed logins the account waits (NIST SP 800-63B-4 3.2.2). Not secret: same in every environment.
+      free-attempts: 5
+      # First wait; it doubles on each further failure, with a ceiling. 0 <= free-attempts, 0 < base-delay <= max-delay.
+      base-delay: PT30S
+      max-delay: PT1H
   claims:
     # llm: Claude if ANTHROPIC_API_KEY exists, otherwise the simulated classifier. simulated: never the network.
     mode: ${CLAIMS_CLASSIFIER_MODE:llm}

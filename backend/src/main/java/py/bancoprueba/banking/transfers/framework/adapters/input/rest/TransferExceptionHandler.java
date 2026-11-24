@@ -29,7 +29,7 @@ import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
  * problem+json of the transfers endpoints. It only applies to {@link TransferController} and {@link OperationsController}
  * and runs before the global
  * handler, which would otherwise turn these exceptions into a 500. The 422 carries the {@code code} (the rejection
- * reason) and the {@code transferId} of the recorded RECHAZADA transfer.
+ * reason) and, unless it is a quote (nothing recorded), the {@code transferId} of the RECHAZADA transfer.
  */
 @RestControllerAdvice(assignableTypes = { TransferController.class, OperationsController.class })
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -43,7 +43,9 @@ class TransferExceptionHandler {
 		Text text = textOf(ex.reason());
 		ProblemDetail problem = Problems.of(HttpStatus.UNPROCESSABLE_CONTENT, ex.reason().name(), text.title(),
 				text.detail(), request);
-		problem.setProperty("transferId", ex.transferId());
+		if (ex.transferId() != null) {
+			problem.setProperty("transferId", ex.transferId());
+		}
 		return respond(problem);
 	}
 
@@ -121,6 +123,10 @@ class TransferExceptionHandler {
 			case CURRENCY_MISMATCH ->
 				new Text("Moneda distinta", "La cuenta de destino tiene otra moneda.");
 			case SOURCE_INACTIVE -> new Text("Cuenta de origen inactiva", "La cuenta de origen está inactiva.");
+			case EXCHANGE_RATE_UNAVAILABLE ->
+				new Text("Sin tipo de cambio", "No hay un tipo de cambio disponible. Probá más tarde.");
+			case AMOUNT_TOO_SMALL -> new Text("Monto demasiado chico",
+					"El monto es demasiado chico para convertirlo a la moneda del destino.");
 		};
 	}
 

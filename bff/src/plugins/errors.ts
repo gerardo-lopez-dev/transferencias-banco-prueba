@@ -24,6 +24,10 @@ export default fp<{ spaFallback?: boolean }>(async (app, options) => {
       request.log.warn({ code: causeCode }, 'upstream connection failed');
       return sendProblem(request, reply, 502, 'UPSTREAM_UNAVAILABLE', 'Servicio no disponible', 'El servicio no está disponible. Intentá de nuevo en unos minutos.');
     }
+    // Thrown by @fastify/rate-limit (see plugins/rateLimit.ts); Retry-After is already on the reply.
+    if (status === 429) {
+      return sendProblem(request, reply, 429, 'RATE_LIMITED', 'Demasiadas solicitudes', 'Demasiados intentos. Esperá un momento y volvé a probar.');
+    }
     if (status >= 500 && ![502, 503, 504].includes(status)) {
       request.log.error({ err: error }, 'unhandled error');
       return sendProblem(request, reply, 500, 'INTERNAL_ERROR', 'Error interno', 'Ocurrió un error inesperado.');

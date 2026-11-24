@@ -8,6 +8,14 @@ const valid = {
   BFF_COOKIE_SECURE: 'false',
 };
 
+const prod = {
+  ...valid,
+  NODE_ENV: 'production',
+  API_TIMEOUT_MS: '5000',
+  BFF_LOGIN_RATE_LIMIT_PER_MINUTE: '10',
+  BFF_API_RATE_LIMIT_PER_MINUTE: '60',
+};
+
 describe('loadConfig', () => {
   it('lists every missing variable, sorted and without values', () => {
     expect(() => loadConfig({})).toThrow(ConfigError);
@@ -38,7 +46,29 @@ describe('loadConfig', () => {
   it('requires API_TIMEOUT_MS in production and rejects non-positive values', () => {
     expect(() => loadConfig({ ...valid, NODE_ENV: 'production' })).toThrow('API_TIMEOUT_MS');
     expect(() => loadConfig({ ...valid, API_TIMEOUT_MS: '0' })).toThrow('API_TIMEOUT_MS');
-    expect(loadConfig({ ...valid, NODE_ENV: 'production', API_TIMEOUT_MS: '5000' }).apiTimeoutMs).toBe(5000);
+    expect(loadConfig({ ...prod, API_TIMEOUT_MS: '5000' }).apiTimeoutMs).toBe(5000);
+  });
+
+  it('defaults the rate limits to 10 and 60 outside production', () => {
+    const cfg = loadConfig(valid);
+    expect(cfg.loginRateLimitPerMinute).toBe(10);
+    expect(cfg.apiRateLimitPerMinute).toBe(60);
+    const custom = loadConfig({ ...valid, BFF_LOGIN_RATE_LIMIT_PER_MINUTE: '3', BFF_API_RATE_LIMIT_PER_MINUTE: '7' });
+    expect(custom.loginRateLimitPerMinute).toBe(3);
+    expect(custom.apiRateLimitPerMinute).toBe(7);
+  });
+
+  it('requires both rate limits in production, naming the missing one', () => {
+    const { BFF_LOGIN_RATE_LIMIT_PER_MINUTE: _login, BFF_API_RATE_LIMIT_PER_MINUTE: _api, ...noLimits } = prod;
+    expect(() => loadConfig(noLimits)).toThrow('BFF_API_RATE_LIMIT_PER_MINUTE, BFF_LOGIN_RATE_LIMIT_PER_MINUTE');
+    expect(() => loadConfig({ ...noLimits, BFF_LOGIN_RATE_LIMIT_PER_MINUTE: '10' })).toThrow(
+      'Missing or invalid environment variables: BFF_API_RATE_LIMIT_PER_MINUTE',
+    );
+  });
+
+  it('rejects a zero or non-numeric rate limit', () => {
+    expect(() => loadConfig({ ...valid, BFF_LOGIN_RATE_LIMIT_PER_MINUTE: '0' })).toThrow('BFF_LOGIN_RATE_LIMIT_PER_MINUTE');
+    expect(() => loadConfig({ ...valid, BFF_API_RATE_LIMIT_PER_MINUTE: 'many' })).toThrow('BFF_API_RATE_LIMIT_PER_MINUTE');
   });
 
   it('returns typed config for a valid env', () => {
