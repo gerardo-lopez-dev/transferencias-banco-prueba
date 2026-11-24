@@ -54,7 +54,7 @@ src/
 - **Resultados:** 201 → tarjeta «Transferencia realizada» (y se invalidan las cuentas y los movimientos); 422 y 400 → mensaje por `code` (definitivo); timeout, error de red, 502, 503 o 504 → «No pudimos confirmar la transferencia…» con «Reintentar» (incierto). Cualquier otro error muestra el mensaje genérico y el «Código de seguimiento».
 
 ## Reversa (`features/operations`)
-- `useRecentTransfers(page)` y `useReverseTransfer()` (`retry: false`, nunca se reintenta solo). Al terminar bien o con 409 se refresca la lista. Sin motivo, el cuerpo de la petición se omite.
+- `useRecentTransfers(page)` y `useReverseTransfer()` (`retry: false`, nunca se reintenta solo). Al terminar bien o con 409 se refresca la lista. Sin motivo, el cuerpo es `{}`: el BFF rechaza con 415 un `POST` que no sea JSON (defensa CSRF).
 - Los estados se muestran con `StatusBadge` (`features/transfers/parts.tsx`): Completada en verde de éxito, Rechazada en gris, Reversada con borde.
 
 ## Reclamos (`features/claims`)

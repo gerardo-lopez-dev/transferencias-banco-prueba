@@ -47,11 +47,17 @@ function mockList(...pages: unknown[][]) {
   )
 }
 
-/** Records the reversal request (body text, or '' when none) and answers with `respond`. */
+/**
+ * Records the reversal body and answers with `respond`. Like the BFF, it rejects a POST that is not JSON
+ * (CSRF, ADR-019).
+ */
 function mockReversal(respond: () => Response) {
   const bodies: string[] = []
   server.use(
     http.post(url('/api/v1/operations/transfers/t1/reversal'), async ({ request }) => {
+      if (request.headers.get('Content-Type') !== 'application/json') {
+        return HttpResponse.json({ code: 'UNSUPPORTED_MEDIA_TYPE' }, { status: 415 })
+      }
       bodies.push(await request.text())
       return respond()
     }),
@@ -96,7 +102,7 @@ describe('OperationsPage', () => {
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
     expect(await screen.findByText('Transferencia reversada.')).toBeInTheDocument()
-    expect(bodies).toEqual([''])
+    expect(bodies).toEqual(['{}'])
   })
 
   it('shows both amounts on a cross-currency row and card', async () => {
@@ -156,14 +162,14 @@ describe('OperationsPage', () => {
     expect(screen.queryByRole('button', { name: 'Reversar' })).not.toBeInTheDocument()
   })
 
-  it('omits the body when no reason is typed', async () => {
+  it('sends an empty JSON object when no reason is typed', async () => {
     mockList([open], [reversed])
     const bodies = mockReversal(() => HttpResponse.json(reversed))
     render()
     await openDialog()
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
     await screen.findByText('Transferencia reversada.')
-    expect(bodies).toEqual([''])
+    expect(bodies).toEqual(['{}'])
   })
 
   it('on 409 warns and refreshes the list', async () => {

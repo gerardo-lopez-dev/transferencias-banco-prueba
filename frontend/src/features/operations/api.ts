@@ -32,14 +32,14 @@ export function useRecentTransfers(page: number) {
 
 export interface ReverseArgs {
   readonly id: string
-  /** Optional note; blank means none (the body is then omitted). */
+  /** Optional note; blank means none (the body is then `{}`). */
   readonly reason?: string | undefined
 }
 
-/** POST /api/v1/operations/transfers/{id}/reversal. */
+/** POST /api/v1/operations/transfers/{id}/reversal. Always sends JSON: the BFF rejects a POST without it (CSRF, 415). */
 export function reverseTransfer({ id, reason }: ReverseArgs): Promise<Transfer> {
   const note = reason?.trim()
-  const body: ReversalRequest | undefined = note ? { reason: note } : undefined
+  const body: ReversalRequest = note ? { reason: note } : {}
   return api.post<Transfer>(`/api/v1/operations/transfers/${encodeURIComponent(id)}/reversal`, body)
 }
 
