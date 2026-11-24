@@ -379,9 +379,9 @@ code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" -H 'Content-Type: a
 check "X3. quote of 1 PYG to USD returns 422" 422 "$code"
 contains "X3. problem code AMOUNT_TOO_SMALL" AMOUNT_TOO_SMALL "$(cat "$tmp/body")"
 
-code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_o" -H 'Content-Type: application/json' -d '{"reason":"e2e RA1"}' \
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_o" -H 'Content-Type: application/json' -d '{}' \
 	"$bff/api/v1/operations/transfers/$fx_id/reversal")"
-check "X4. operador1 reverses the cross-currency transfer (200)" 200 "$code"
+check "X4. operador1 reverses the cross-currency transfer without a reason (200)" 200 "$code"
 contains "X4. status REVERSADA" '"status":"REVERSADA"' "$(cat "$tmp/body")"
 check "X4. source PYG balance is back" "$fx_src_before" "$(balance_in "$jar_c" "$own_id")"
 check "X4. destination USD balance is back" "$fx_dst_before" "$(balance_in "$jar_c2" "$usd_dest_id")"
