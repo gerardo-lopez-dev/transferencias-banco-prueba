@@ -23,9 +23,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '../../api/client'
 import { hasSpecificMessage, isUncertainOutcome, messageFor, transferErrorMessage } from '../../shared/errors'
-import { DAILY_LIMIT, formatMoney, maskNumber, normalizeAmount } from '../../shared/money'
+import { DAILY_LIMIT, formatMoney, formatRate, normalizeAmount } from '../../shared/money'
 import { useAccounts, type Account } from '../accounts/api'
-import { useTransfer, type TransferAttempt } from './api'
+import { useQuoteTransfer, useTransfer, type TransferAttempt, type TransferQuote } from './api'
+import { arrivedLabel } from './view'
 
 interface FormValues {
   sourceAccountId: string
@@ -84,7 +85,7 @@ function ErrorAlert({ error }: { error: unknown }) {
 
 interface Summary {
   readonly source: Account
-  readonly destinationMasked: string
+  readonly quote: TransferQuote
   readonly amount: string
   readonly description: string
   readonly body: TransferAttempt['body']
@@ -96,6 +97,7 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
   const preselected = activeAccounts.find((a) => a.id === searchParams.get('from'))
   const schema = useMemo(() => buildSchema(accounts), [accounts])
   const transfer = useTransfer()
+  const quoteRequest = useQuoteTransfer()
   // The mutation keeps the last attempt (`transfer.variables`: key + body), so «Reintentar» resends exactly the same request.
   const attempt = transfer.variables
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -129,19 +131,22 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
     if (amount === null) return
     const destination = values.destinationAccountNumber.trim()
     const description = values.description.trim()
-    setSummary({
-      source,
-      destinationMasked: maskNumber(destination),
+    const body: TransferAttempt['body'] = {
+      sourceAccountId: source.id,
+      destinationAccountNumber: destination,
       amount,
-      description,
-      body: {
-        sourceAccountId: source.id,
-        destinationAccountNumber: destination,
-        amount,
-        ...(description ? { description } : {}),
+      ...(description ? { description } : {}),
+    }
+    // The confirmation opens only with the quote in hand; a failed quote shows its message instead.
+    quoteRequest.mutate(
+      { sourceAccountId: source.id, destinationAccountNumber: destination, amount },
+      {
+        onSuccess: (quote) => {
+          setSummary({ source, quote, amount, description, body })
+          setConfirming(true)
+        },
       },
-    })
-    setConfirming(true)
+    )
   }
 
   const confirm = () => {
@@ -170,6 +175,7 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
 
   if (transfer.isSuccess) {
     const done = transfer.data
+    const arrived = arrivedLabel(done)
     return (
       <Card>
         <CardHeader className="flex flex-row items-center gap-2">
@@ -178,6 +184,7 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-2xl font-semibold tabular-nums">{formatMoney(done.amount, done.currency)}</p>
+          {arrived && <p className="text-base">{arrived}</p>}
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted-foreground">Origen</dt>
             <dd className="font-mono">{done.sourceMaskedNumber}</dd>
@@ -213,6 +220,13 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
       <CardContent>
         <form onSubmit={(event) => void handleSubmit(onContinue)(event)} noValidate>
           <FieldGroup>
+            {quoteRequest.isError && (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  <p>{messageFor(quoteRequest.error)}</p>
+                </AlertDescription>
+              </Alert>
+            )}
             {transfer.isError && <ErrorAlert error={transfer.error} />}
             <Field data-invalid={errors.sourceAccountId ? true : undefined}>
               <FieldLabel htmlFor="source">Cuenta de origen</FieldLabel>
@@ -280,8 +294,8 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
               <FieldError errors={[errors.description]} />
             </Field>
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={transfer.isPending}>
-                {transfer.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+              <Button type="submit" disabled={transfer.isPending || quoteRequest.isPending}>
+                {(transfer.isPending || quoteRequest.isPending) && <Loader2 className="animate-spin" aria-hidden="true" />}
                 Continuar
               </Button>
               {uncertain && attempt && (
@@ -316,9 +330,20 @@ function TransferForm({ accounts }: { accounts: readonly Account[] }) {
               <dt className="text-muted-foreground">Origen</dt>
               <dd className="font-mono">{summary.source.maskedNumber}</dd>
               <dt className="text-muted-foreground">Destino</dt>
-              <dd className="font-mono">{summary.destinationMasked}</dd>
+              <dd className="font-mono">
+                {summary.quote.destinationMaskedNumber} · {summary.quote.destinationCurrency}
+              </dd>
               <dt className="text-muted-foreground">Monto</dt>
               <dd className="font-semibold">{formatMoney(summary.amount, summary.source.currency)}</dd>
+              {summary.quote.exchangeRate !== null && (
+                <>
+                  <dt className="text-muted-foreground">Recibe</dt>
+                  <dd>
+                    Llegan aprox. {formatMoney(summary.quote.creditedAmount, summary.quote.destinationCurrency)} (tipo{' '}
+                    {formatRate(summary.quote.exchangeRate)})
+                  </dd>
+                </>
+              )}
               {summary.description && (
                 <>
                   <dt className="text-muted-foreground">Descripción</dt>

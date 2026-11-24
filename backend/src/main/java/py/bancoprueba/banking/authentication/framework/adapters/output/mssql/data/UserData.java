@@ -1,5 +1,6 @@
 package py.bancoprueba.banking.authentication.framework.adapters.output.mssql.data;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import org.hibernate.annotations.Nationalized;
@@ -34,6 +35,13 @@ public class UserData {
 	@Column(nullable = false)
 	private boolean active;
 
+	@Column(name = "failed_logins", nullable = false)
+	private int failedLogins;
+
+	/** UTC. */
+	@Column(name = "locked_until")
+	private LocalDateTime lockedUntil;
+
 	protected UserData() {
 	}
 
@@ -59,6 +67,14 @@ public class UserData {
 
 	public boolean isActive() {
 		return active;
+	}
+
+	public int getFailedLogins() {
+		return failedLogins;
+	}
+
+	public LocalDateTime getLockedUntil() {
+		return lockedUntil;
 	}
 
 }

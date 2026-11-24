@@ -6,6 +6,7 @@ import correlation, { resolveCorrelationId } from './plugins/correlation.js';
 import apiProxy from './plugins/apiProxy.js';
 import csrf from './plugins/csrf.js';
 import errors from './plugins/errors.js';
+import rateLimit from './plugins/rateLimit.js';
 import session from './plugins/session.js';
 import spa from './plugins/spa.js';
 import health from './routes/health.js';
@@ -24,10 +25,12 @@ export async function buildApp(config: Config, options: { logger?: boolean; bank
   await app.register(helmet);
   await app.register(session, { config });
   await app.register(errors, { spaFallback: config.frontendDist !== undefined });
+  await app.register(rateLimit);
   await app.register(csrf);
   await app.register(health);
   await app.register(sessionRoutes, {
     bankingApi: options.bankingApi ?? createBankingApiClient({ baseUrl: config.apiBaseUrl }),
+    loginRateLimitPerMinute: config.loginRateLimitPerMinute,
   });
   await app.register(apiProxy, { config });
   if (config.frontendDist !== undefined) {

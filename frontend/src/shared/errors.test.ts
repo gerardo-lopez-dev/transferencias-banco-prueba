@@ -31,6 +31,19 @@ describe('messageFor', () => {
   })
 })
 
+describe('rate limiting', () => {
+  const rateLimited = new ApiError({ status: 429, code: 'RATE_LIMITED', detail: 'x' })
+
+  it('maps RATE_LIMITED to the wait message', () => {
+    expect(messageFor(rateLimited)).toBe('Demasiados intentos. Esperá un momento y volvé a probar.')
+  })
+
+  it('is not an uncertain outcome: the request never reached the bank', () => {
+    expect(isUncertainOutcome(rateLimited)).toBe(false)
+    expect(transferErrorMessage(rateLimited)).toBe('Demasiados intentos. Esperá un momento y volvé a probar.')
+  })
+})
+
 describe('transfer errors', () => {
   it.each([
     ['INSUFFICIENT_FUNDS', 'Saldo insuficiente.'],
@@ -40,8 +53,16 @@ describe('transfer errors', () => {
     ['SAME_ACCOUNT', 'No podés transferir a la misma cuenta.'],
     ['CURRENCY_MISMATCH', 'La cuenta de destino tiene otra moneda.'],
     ['SOURCE_INACTIVE', 'Tu cuenta de origen está inactiva.'],
+    ['EXCHANGE_RATE_UNAVAILABLE', 'No hay un tipo de cambio disponible. Probá más tarde.'],
+    ['AMOUNT_TOO_SMALL', 'El monto es demasiado chico para convertirlo a la moneda del destino.'],
   ])('maps %s', (code, message) => {
     expect(messageFor(apiError(code))).toBe(message)
+  })
+
+  it.each(['EXCHANGE_RATE_UNAVAILABLE', 'AMOUNT_TOO_SMALL'])('%s is a definitive 422, not an uncertain outcome', (code) => {
+    const error = new ApiError({ status: 422, code, detail: 'x' })
+    expect(isUncertainOutcome(error)).toBe(false)
+    expect(transferErrorMessage(error)).toBe(messageFor(error))
   })
 
   it('treats IDEMPOTENCY_KEY_REUSED as generic', () => {

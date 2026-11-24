@@ -332,6 +332,60 @@ check "N6. the outbox event of the transfer is PUBLISHED" PUBLISHED "$outbox_sta
 check "N7. the event id is in tbq_processed_events exactly once" 1 \
 	"$(sql "SELECT COUNT(*) FROM notifications.tbq_processed_events p JOIN transfers.tbq_outbox o ON o.id=p.event_id WHERE o.aggregate_id='$outbox_id'" | tr -d '[:space:]')"
 
+# 4h. Cross-currency (RA1): quote, PYG -> USD transfer and its reversal. Balances are read right before acting
+# and USD amounts are compared in cents (dot stripped), never as floating point.
+echo "== Cross-currency (RA1)"
+usd_dest_id="cccccccc-0000-0000-0000-000000000004" # cliente2 USD ****8765
+usd_dest_number="2000008765"
+fx_amount=1500000
+fx_credit_cents=20270 # 1.500.000 PYG at the SELL rate 7400 = 202.70 USD
+cents() { local c; c="$(tr -d '.' <<<"$1")"; echo "$((10#$c))"; } # USD text with 2 decimals -> integer cents (base 10: "0.50" is not octal)
+balance_in() { # balance_in <jar> <account-id>: balance text of an account of the logged-in customer
+	curl -s -b "$1" "$bff/api/v1/accounts" | grep -o "\"id\":\"$2\"[^}]*" | grep -o '"balance":"[^"]*"' | cut -d'"' -f4
+}
+fx_body() { # fx_body <amount> <destination-number>
+	echo "{\"sourceAccountId\":\"$own_id\",\"destinationAccountNumber\":\"$2\",\"amount\":\"$1\",\"description\":\"e2e RA1\"}"
+}
+fx_src_before="$(balance_in "$jar_c" "$own_id")"
+fx_dst_before="$(balance_in "$jar_c2" "$usd_dest_id")"
+
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" -H 'Content-Type: application/json' \
+	-d "$(fx_body "$fx_amount" "$usd_dest_number")" "$bff/api/v1/transfers/quote")"
+body="$(cat "$tmp/body")"
+check "X1. POST /api/v1/transfers/quote PYG to USD returns 200" 200 "$code"
+contains "X1. creditedAmount 202.70" '"creditedAmount":"202.70"' "$body"
+contains "X1. exchangeRate 7400" '"exchangeRate":"7400"' "$body"
+contains "X1. rateSide SELL" '"rateSide":"SELL"' "$body"
+contains "X1. destinationCurrency USD" '"destinationCurrency":"USD"' "$body"
+check "X1. the quote moved no money (source)" "$fx_src_before" "$(balance_in "$jar_c" "$own_id")"
+check "X1. the quote moved no money (destination)" "$fx_dst_before" "$(balance_in "$jar_c2" "$usd_dest_id")"
+
+fx_key="$(cat /proc/sys/kernel/random/uuid)"
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" -H 'Content-Type: application/json' -H "Idempotency-Key: $fx_key" \
+	-d "$(fx_body "$fx_amount" "$usd_dest_number")" "$bff/api/v1/transfers")"
+body="$(cat "$tmp/body")"
+check "X2. POST /api/v1/transfers PYG to USD returns 201" 201 "$code"
+contains "X2. status COMPLETADA" '"status":"COMPLETADA"' "$body"
+contains "X2. creditedAmount 202.70" '"creditedAmount":"202.70"' "$body"
+contains "X2. creditedCurrency USD" '"creditedCurrency":"USD"' "$body"
+contains "X2. exchangeRate 7400" '"exchangeRate":"7400"' "$body"
+contains "X2. rateSide SELL" '"rateSide":"SELL"' "$body"
+fx_id="$(grep -o '"id":"[^"]*"' <<<"$body" | head -n1 | cut -d'"' -f4)"
+check "X2. source PYG debited exactly 1500000" "$((fx_src_before - fx_amount))" "$(balance_in "$jar_c" "$own_id")"
+check "X2. destination USD credited exactly 202.70 (cents)" "$(($(cents "$fx_dst_before") + fx_credit_cents))" "$(cents "$(balance_in "$jar_c2" "$usd_dest_id")")"
+
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_c" -H 'Content-Type: application/json' \
+	-d "$(fx_body 1 "$usd_dest_number")" "$bff/api/v1/transfers/quote")"
+check "X3. quote of 1 PYG to USD returns 422" 422 "$code"
+contains "X3. problem code AMOUNT_TOO_SMALL" AMOUNT_TOO_SMALL "$(cat "$tmp/body")"
+
+code="$(curl -s -o "$tmp/body" -w '%{http_code}' -b "$jar_o" -H 'Content-Type: application/json' -d '{}' \
+	"$bff/api/v1/operations/transfers/$fx_id/reversal")"
+check "X4. operador1 reverses the cross-currency transfer without a reason (200)" 200 "$code"
+contains "X4. status REVERSADA" '"status":"REVERSADA"' "$(cat "$tmp/body")"
+check "X4. source PYG balance is back" "$fx_src_before" "$(balance_in "$jar_c" "$own_id")"
+check "X4. destination USD balance is back" "$fx_dst_before" "$(balance_in "$jar_c2" "$usd_dest_id")"
+
 # 5. Logout
 code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$jar_c" -c "$jar_c" "$bff/bff/session")"
 check "5. DELETE /bff/session returns 204" 204 "$code"

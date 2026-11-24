@@ -15,8 +15,13 @@ import py.bancoprueba.banking.transfers.domain.vo.IdempotencyKey;
  */
 public record TransferRequest(
 		@NotNull(message = "Es obligatorio.") UUID sourceAccountId,
+		// Format only: 8 to 20 digits, nothing else ("1000001234" passes; "1000-0012", " 1000001234" fail).
+		// Whether the account exists is checked by the use case.
 		@NotNull(message = "Es obligatorio.") @Pattern(regexp = "^\\d{8,20}$",
 				message = "Debe tener entre 8 y 20 dígitos.") String destinationAccountNumber,
+		// Format only: digits with an optional "." and 1 or 2 decimals ("1500000" and "10.50" pass; "1.500.000",
+		// "10,50", "-5" and "10." fail). The scale of the currency (PYG 0, USD 2) and "greater than zero" are
+		// checked by the domain, so "10.5" passes here but is rejected for a PYG account.
 		@NotNull(message = "Es obligatorio.") @Pattern(regexp = "^\\d+(\\.\\d{1,2})?$",
 				message = "Monto inválido.") String amount,
 		@Size(max = 140, message = "Máximo 140 caracteres.") String description) {

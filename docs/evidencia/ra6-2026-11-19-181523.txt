@@ -1,0 +1,20 @@
+== RA6: 50 simultaneous transfers of PYG 400000 from ****1234 to ****4321
+date: 2026-11-19T18:15:23-03:00
+stack: http://localhost:3000
+== Firing 50 requests in parallel (one Idempotency-Key each)
+
+requests (N)           : 50
+amount each            : PYG 400000
+source balance         : initial 7960000 -> final 360000
+destination balance    : initial 15040000 -> final 22640000 (delta 7600000)
+responses              : 201 = 19 | 422 = 31 | other = 0
+expected source final  : 7960000 - 19 x 400000 = 360000
+new entries on source  : 19 (expected 19)
+
+OK   source final balance == initial - completed x amount
+OK   destination delta == completed x amount
+OK   source balance is not negative
+OK   new ledger entries on source == completed transfers
+OK   every response was 201 or 422 (no 5xx, no timeouts)
+
+RA6 OK: all checks passed.

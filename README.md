@@ -18,7 +18,7 @@ Módulo web de transferencias para la banca digital de Banco Prueba S.A.
 - [Cómo cumple el enunciado](#cómo-cumple-el-enunciado)
 - [Arquitectura](#arquitectura) · [Decisiones de diseño](docs/decisiones.md)
 - [Levantar en local](#levantar-en-local-desarrollo-3-terminales) · [Levantar todo con Docker](#levantar-todo-con-docker-un-comando)
-- Funcionalidades: [Iniciar sesión](#iniciar-sesión-probar-de-punta-a-punta) · [Transferir](#transferir) · [Mis transferencias](#mis-transferencias-cliente) · [Reversar](#reversar-una-transferencia-operador) · [Asistente de reclamos](#asistente-de-reclamos-ia)
+- Funcionalidades: [Iniciar sesión](#iniciar-sesión-probar-de-punta-a-punta) · [Defensa contra fuerza bruta](#defensa-contra-fuerza-bruta-y-abuso) · [Transferir](#transferir) · [Entre monedas (RA1)](#transferencias-entre-monedas-ra1) · [Mis transferencias](#mis-transferencias-cliente) · [Reversar](#reversar-una-transferencia-operador) · [Asistente de reclamos](#asistente-de-reclamos-ia)
 - Operación: [Observabilidad (RA4)](#observabilidad-ra4) · [Outbox (RA2)](#eventos-y-outbox-ra2) · [Integración continua (RA5)](#integración-continua-ra5)
 - [Datos de prueba](#datos-de-prueba-para-probar-en-local-ficticios) · [Pruebas](#pruebas)
 - [Supuestos](#supuestos) · [Qué falta y qué haría con más tiempo](#qué-falta-y-qué-haría-con-más-tiempo) · [Cómo se trabajó](#cómo-se-trabajó) · [Declaración de uso de IA](#declaración-de-uso-de-ia)
@@ -63,7 +63,9 @@ El detalle de cada paso está en [Levantar todo con Docker](#levantar-todo-con-d
 | **RF7** Concurrencia | Bloqueo de fila en orden fijo + `CHECK (balance >= 0)` | `TransferConcurrencyTest` (**concurrencia**) |
 | **RF8** Auditoría | `audit.tbq_audit_log` inmutable: login, transferencias, reversas, accesos denegados y reclamos, sin contraseñas, tokens ni textos sensibles | pruebas de auditoría por módulo |
 | **RF9** Reclamos con IA | Enmascarado antes del LLM, validación del esquema, timeout y respaldo por reglas, clave solo por entorno, modo simulado | `ClaimControllerTest` (**enmascaramiento antes del LLM**) |
-| **Frontend** | Login, cuentas, movimientos con filtros y paginación, transferencia con confirmación y errores claros, reclamos, mis transferencias, operaciones y avisos | 130 pruebas (Vitest + Testing Library + MSW) |
+| **Frontend** | Login, cuentas, movimientos con filtros y paginación, transferencia con confirmación y errores claros, reclamos, mis transferencias, operaciones y avisos | 173 pruebas (Vitest + Testing Library + MSW) |
+| **Seguridad extra** (parte de RA3) | Espera creciente por cuenta tras 5 logins fallidos (NIST SP 800-63B-4) y rate limit en el BFF: 10 logins por minuto por IP y 60 mutaciones por minuto por usuario | `LogInInputPortTest`, `AuthThrottleTest`, `rateLimit.test.ts` |
+| **RA1** Moneda cruzada | Tabla `tbq_exchange_rates` con compra, venta y vigencia. La transferencia guarda la tasa aplicada y los dos montos. Un solo redondeo `HALF_EVEN`; la reversa no recotiza | `ExchangeRateTest`, `TransferCrossCurrencyTest`, `TransferQuoteControllerTest` |
 | **RA2** Outbox | Evento en la misma transacción, relay con reintentos, consumidor idempotente | `OutboxRelayTest`, `NotificationsConsumerTest` |
 | **RA4** Observabilidad | Logs JSON con correlación de punta a punta, salud y métricas (transferencias por estado, latencia) | `ManagementPortTest`, `TransferMetricsTest` |
 | **RA5** Integración continua | GitHub Actions: build, pruebas, SAST (Semgrep) y dependencias (Trivy) | `.github/workflows/ci.yml` |
@@ -99,8 +101,8 @@ Cada componente es autocontenido: tiene su propio `.env.example` (versionado, si
 
 | Componente | Archivo | Variables | Quién lo lee |
 |---|---|---|---|
-| backend | `backend/.env` | `SPRING_PROFILES_ACTIVE`, `SERVER_PORT`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_TTL` | el perfil `local` de Spring y `docker-compose.yml` (`--env-file backend/.env`) |
-| bff | `bff/.env` | `BFF_PORT`, `API_BASE_URL`, `BFF_SESSION_KEY`, `BFF_COOKIE_SECURE`, `FRONTEND_DIST` | `node --env-file=.env` |
+| backend | `backend/.env` | `SPRING_PROFILES_ACTIVE`, `SERVER_PORT`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_TTL`, `MANAGEMENT_PORT`, `CLAIMS_*`, `ANTHROPIC_API_KEY` | el perfil `local` de Spring y `docker-compose.yml` (`--env-file backend/.env`) |
+| bff | `bff/.env` | `BFF_PORT`, `API_BASE_URL`, `BFF_SESSION_KEY`, `BFF_COOKIE_SECURE`, `FRONTEND_DIST`, `API_TIMEOUT_MS`, `BFF_LOGIN_RATE_LIMIT_PER_MINUTE`, `BFF_API_RATE_LIMIT_PER_MINUTE` | `node --env-file=.env` |
 | frontend | `frontend/.env` | `BFF_URL` | solo el proxy del servidor de desarrollo de Vite (nunca entra al bundle) |
 
 **Opción A (recomendada): los archivos enviados por correo.** Se reciben `.env.backend`, `.env.bff` y `.env.frontend`. Copiar cada uno en la raíz de su componente y renombrarlo a `.env` (la ruta de origen depende de dónde se hayan guardado):
@@ -111,7 +113,7 @@ cp ~/Descargas/.env.frontend frontend/.env
 ```
 Son claves ficticias, solo para correr en local.
 
-**Opción B: generarlos.** Desde `app/`:
+**Opción B: generarlos.** Desde la raíz del repositorio:
 ```bash
 ./scripts/init-env.sh
 ```
@@ -129,7 +131,7 @@ Crea `backend/.env`, `bff/.env` y `frontend/.env` a partir de cada `.env.example
 Levanta SQL Server, el backend y el BFF (que también sirve la SPA) en contenedores, sin instalar Java ni Node.
 
 1. **Prerrequisitos:** Docker con Compose y los tres `.env` creados (ver «Variables de entorno»; `./scripts/init-env.sh` los genera).
-2. Desde `app/`:
+2. Desde la raíz del repositorio:
    ```bash
    docker compose --env-file backend/.env up --build
    ```
@@ -197,7 +199,48 @@ Navegador --cookie cifrada (HttpOnly, SameSite=Strict)--> BFF --JWT (Bearer)--> 
 El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guarda el token dentro de una cookie de sesión cifrada y lo adjunta a cada llamada `/api/*`. La API verifica el JWT y el rol, y registra cada evento (`LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `ACCESS_DENIED`) en `audit.tbq_audit_log`.
 
 ### Decisiones de diseño
-- **Movimientos con paginación por offset** (`page` + `size`, orden `occurredAt` desc e `id` desc): es simple, permite «Página X de Y» y alcanza para este volumen. Si entra un movimiento mientras el cliente pasa de página, una fila puede repetirse; se acepta. La alternativa (keyset) y el detalle están en el ADR-029 de `DECISIONES.md`.
+- **Movimientos con paginación por offset** (`page` + `size`, orden `occurredAt` desc e `id` desc): es simple, permite «Página X de Y» y alcanza para este volumen. Si entra un movimiento mientras el cliente pasa de página, una fila puede repetirse; se acepta. La alternativa (keyset) y el detalle están en el ADR-029 de [`docs/decisiones.md`](docs/decisiones.md).
+
+## Defensa contra fuerza bruta y abuso
+La clave de idempotencia evita **duplicados**, no **abusos**: un script con distintas claves es, para el backend, una serie de transferencias distintas. Contra el abuso hay dos capas, más lo que ya limita el dominio (el cliente sale del token, el saldo y el límite diario). Detalle y fuentes en el ADR-036.
+
+### Capa 1: espera creciente por cuenta (backend)
+| Fallos seguidos | Espera antes del próximo intento |
+|---|---|
+| 1 a 5 | ninguna |
+| 6 | 30 s |
+| 7, 8, 9… | el doble cada vez: 1 min, 2 min, 4 min… |
+| 13 o más | 1 h (tope) |
+
+- **Por cuenta, no por IP:** el contador vive en `authentication.tbq_users` (`failed_logins`, `locked_until`), así que repartir los intentos entre muchas IP no sirve. OWASP: el contador va *«associated with the account itself, rather than the source IP address»* (Authentication Cheat Sheet, «Account Lockout»).
+- **Un login correcto reinicia el contador.** Los valores son los del ejemplo de NIST: *«30 seconds up to an hour»* (SP 800-63B-4, §3.2.2). Se configuran en `banking.authentication.login-throttle`.
+- **No le dice nada al atacante:** durante la espera el login responde la misma `401 INVALID_CREDENTIALS` que una contraseña incorrecta, **aunque la contraseña sea la correcta**, y hace el mismo trabajo de Argon2. No se puede saber si el usuario existe ni si está en espera. El intento queda auditado como `LOGIN_THROTTLED`.
+- **Cómo se evita el bloqueo malicioso** (OWASP ASVS 5.0, 6.1.1): no hay bloqueo definitivo; la espera tiene un tope de 1 h, y los intentos que llegan durante la espera **no la alargan**. Lo peor que puede hacer alguien que conoce un usuario es mantenerlo en la espera máxima probando una vez por hora, y eso queda en la auditoría para el operador.
+- **Bajo concurrencia:** el contador se suma con un `UPDATE … OUTPUT` atómico en una transacción propia, así no se pierden fallos simultáneos ni se borran con el rollback del login.
+
+### Capa 2: rate limit (BFF)
+| Ruta | Límite | Se cuenta por |
+|---|---|---|
+| `POST /bff/session` (login) | 10 por minuto (`BFF_LOGIN_RATE_LIMIT_PER_MINUTE`) | IP de la conexión |
+| `POST`, `PUT`, `PATCH`, `DELETE` en `/api/*` | 60 por minuto (`BFF_API_RATE_LIMIT_PER_MINUTE`) | usuario de la sesión (sin sesión, la IP) |
+
+- Al superarlo: `429` en `application/problem+json` con `code` = `RATE_LIMITED` y la cabecera `Retry-After`. La pantalla lo explica y nunca reintenta sola.
+- **La IP sale de la conexión**, nunca de `X-Forwarded-For`: un cliente no la puede falsificar (OWASP ASVS 5.0, 15.3.4). El backend no ve la IP del navegador, por eso este límite vive en el BFF.
+- **Es generoso a propósito en el login:** las operadoras móviles hacen salir a muchos clientes por la misma IP. La defensa fuerte del login es la capa 1; el rate limit frena bots simples y, en las mutaciones, que un script llene la base de transferencias `RECHAZADA` (OWASP ASVS 5.0, 2.4.1).
+- **El navegador solo puede iniciar sesión por `POST /bff/session`:** el proxy no reenvía `/api/v1/auth/*` (404) y rechaza las rutas ambiguas (`//`, `;`, `..`, `%2f`) con 400, así que el JWT nunca llega al navegador y el límite no se esquiva.
+
+### Probarlo
+```bash
+# 11 logins en el mismo minuto: el 11.º responde 429 con Retry-After
+for i in $(seq 1 11); do curl -s -o /dev/null -w '%{http_code} ' -H 'Content-Type: application/json' \
+  -d '{"username":"nadie","password":"x"}' http://localhost:3000/bff/session; done; echo
+```
+La espera por cuenta se ve en la base después de 6 fallos de un usuario: `SELECT username, failed_logins, locked_until FROM authentication.tbq_users`. (Ojo: con un usuario semilla, la cuenta queda en espera unos segundos; un login correcto después de la espera la libera.)
+
+### Límites conocidos y qué haría con más tiempo
+- **Varias instancias del BFF:** los contadores del rate limit viven en memoria, así que cada instancia cuenta aparte. Se resuelve con el *store* de Redis del mismo plugin. La capa 1 no tiene este límite porque vive en la base.
+- **Deshabilitar la cuenta a los 100 fallos** (el techo de NIST) con un flujo de recuperación: hoy no hay recuperación de cuenta, y con el tope de 1 h llegar a 100 fallos lleva días.
+- **MFA, CAPTCHA tras varios fallos y alertas al operador** cuando aparece `LOGIN_THROTTLED` en ráfaga.
 
 ## Transferir
 
@@ -210,12 +253,12 @@ El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guar
     -d '{"sourceAccountId":"cccccccc-0000-0000-0000-000000000001","destinationAccountNumber":"2000004321","amount":"1500000","description":"Alquiler"}' \
     http://localhost:3000/api/v1/transfers
   ```
-  Responde `201` con la transferencia `COMPLETADA`. Un rechazo de negocio responde `422` con el `code` (`INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`, `DESTINATION_NOT_FOUND`, `DESTINATION_INACTIVE`, `SAME_ACCOUNT`, `CURRENCY_MISMATCH`, `SOURCE_INACTIVE`) y el `transferId` de la transferencia `RECHAZADA`.
+  Responde `201` con la transferencia `COMPLETADA`. Un rechazo de negocio responde `422` con el `code` (`INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`, `DESTINATION_NOT_FOUND`, `DESTINATION_INACTIVE`, `SAME_ACCOUNT`, `SOURCE_INACTIVE` y, entre monedas, `EXCHANGE_RATE_UNAVAILABLE` o `AMOUNT_TOO_SMALL`) y el `transferId` de la transferencia `RECHAZADA`. `CURRENCY_MISMATCH` ya no se produce: sigue en el contrato solo por las transferencias rechazadas antes de RA1.
 
 ### Reglas
-- **Misma moneda:** el origen y el destino deben tener la misma moneda (no hay conversión). El destino puede ser de otro cliente.
+- **Moneda:** si el destino está en otra moneda, el monto se convierte con la tasa vigente (ver [Transferencias entre monedas](#transferencias-entre-monedas-ra1)). El destino puede ser de otro cliente.
 - **Monto:** texto, mayor que cero, con la escala de la moneda (PYG sin decimales, USD con 2).
-- **Límite diario** por **cliente y moneda**: 20.000.000 PYG o 3.000,00 USD, sumando todas sus cuentas, contado por **día calendario de Paraguay** (UTC-3). Una transferencia rechazada no consume el límite.
+- **Límite diario** por **cliente y moneda**: 20.000.000 PYG o 3.000,00 USD, sumando todas sus cuentas, contado por **día calendario de Paraguay** (UTC-3). Se mide en la **moneda de origen**, también entre monedas. Una transferencia rechazada no consume el límite.
 - La cuenta de origen tiene que ser del cliente del token (si no, 404) y estar activa.
 
 ### Idempotencia (en 4 líneas)
@@ -226,6 +269,11 @@ El navegador nunca ve el JWT. El BFF valida las credenciales contra la API, guar
 
 **Relación con la Parte B (el gateway corta, el backend termina):** si el BFF o el navegador vencen por timeout (`504 UPSTREAM_TIMEOUT`), el cliente no sabe si el débito se aplicó. La pantalla ofrece «Reintentar» y reenvía **la misma clave**: el backend devuelve el resultado original y **no debita dos veces**.
 
+**Límites de la idempotencia (lo que no cubre):**
+- **La clave vive solo en la pantalla.** Si el cliente recarga, cierra la pestaña o se le cae el navegador, la clave se pierde y un intento nuevo lleva otra clave: si el primero se aplicó, serían dos transferencias. Por eso el mensaje de resultado incierto le pide revisar «Mis transferencias» antes de cargarla de nuevo, que es la misma guía de Stripe: con el resultado sin resolver, *«don't retry with either the old key or a new one. Retrieve the relevant object»* ([Stripe, *Advanced error handling*, «Idempotency»](https://docs.stripe.com/error-low-level#idempotency)).
+- **Dos dispositivos son dos operaciones.** Si el cliente carga la misma transferencia en dos navegadores, cada uno genera su clave y el backend ejecuta las dos. La idempotencia evita que un **reintento** se ejecute dos veces, no que el cliente haga **dos operaciones iguales**: el servidor no puede distinguir un error de un pago repetido legítimo. Lo acotan el bloqueo de fila (el saldo nunca queda negativo) y el límite diario.
+- **Por qué la clave es aleatoria y no un hash del pedido:** un hash de monto y destino bloquearía pagos legítimos repetidos (pagarle dos veces lo mismo a la misma persona en el día). Kleppmann menciona las dos opciones, un UUID por pedido o un hash de los campos del formulario (*Designing Data-Intensive Applications*, 2.ª ed., cap. 13, «Uniquely identifying requests»).
+
 ### Concurrencia
 Cada transferencia toma un bloqueo de escritura de fila **en un orden fijo** (primero el acumulado diario y después las dos cuentas, ordenadas por id), así que dos transferencias cruzadas no se traban entre sí (ADR-031). Además la tabla de cuentas tiene un `CHECK (balance >= 0)` como red de seguridad: el saldo nunca queda negativo. El límite diario se controla con una fila de acumulado por cliente y moneda (ADR-032).
 
@@ -234,14 +282,74 @@ Con el stack levantado (`docker compose --env-file backend/.env up --build -d`, 
 ```bash
 ./scripts/ra6-concurrency.sh 400000 50    # monto y cantidad (por defecto 100000 y 50)
 ```
-Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia `cliente2` (****4321), cada uno con su clave, y verifica: saldo final = inicial − completadas × monto, el destino acreditado con lo mismo, ningún saldo negativo y un movimiento nuevo por transferencia completada. Con 400.000 por transferencia se completan 37 y 13 se rechazan por `INSUFFICIENT_FUNDS`. La salida queda en `docs/evidencia/`. Evidencia de la corrida: [`docs/evidencia/ra6-2026-11-18-121703.txt`](docs/evidencia/ra6-2026-11-18-121703.txt). Cada corrida cambia los saldos: para repetirla con la semilla limpia, `docker compose --env-file backend/.env down -v` y volver a levantar.
+Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia `cliente2` (****4321), cada uno con su clave, y verifica: saldo final = inicial − completadas × monto, el destino acreditado con lo mismo, ningún saldo negativo y un movimiento nuevo por transferencia completada. Con 400.000 por transferencia se completan 37 y 13 se rechazan por `INSUFFICIENT_FUNDS`. La salida queda en `docs/evidencia/`. Evidencia de esa corrida: [`docs/evidencia/ra6-2026-11-18-121703.txt`](docs/evidencia/ra6-2026-11-18-121703.txt). Última corrida (22/11, con los saldos ya movidos: 32 completadas y 18 rechazadas): [`docs/evidencia/ra6-2026-11-22-142456.txt`](docs/evidencia/ra6-2026-11-22-142456.txt). Cada corrida cambia los saldos: para repetirla con la semilla limpia, `docker compose --env-file backend/.env down -v` y volver a levantar.
 
 ### Qué haría con más tiempo
 - **Vencimiento de las claves de idempotencia** (por ejemplo, purgar las de más de 24 h con un job): hoy la tabla solo crece.
-- **Límite de intentos (rate limit) en las transferencias** (RA3), también para frenar la enumeración de cuentas por `DESTINATION_NOT_FOUND`.
+- **Un límite propio para `DESTINATION_NOT_FOUND`**, más estricto que el rate limit general de 60 por minuto, para frenar la enumeración de números de cuenta.
+- **Clave que sobreviva a la pantalla:** guardar el intento pendiente (clave y pedido) para ofrecer «Reintentar» al volver, como recomienda Stripe en la misma página: *«If your application retries across […] process restarts, generate and persist a key for the operation»*. O, para cubrir también dos dispositivos, crear primero una orden de transferencia en el servidor y usar su id como clave, que es la segunda estrategia de Stripe: *«Derive the key from a user-attached object, like the ID of a shopping cart»*.
+
+## Transferencias entre monedas (RA1)
+Un cliente puede transferir de una cuenta en PYG a una en USD, o al revés. El banco convierte con su tipo de cambio de **compra y venta**, y la transferencia guarda la tasa aplicada y los dos montos. Las reglas de la [transferencia](#transferir) (saldo, límite, idempotencia, bloqueos y una sola transacción) no cambian.
+
+### Cómo probarlo
+- **Desde la pantalla:** entrá como `cliente1` y en **Transferir** elegí el origen `****1234` (PYG). Como destino poné `2000008765` (la cuenta `****8765` de `cliente2`, en USD), el monto `1500000` y **Continuar**. Antes de abrir la confirmación, la pantalla pide la cotización. La confirmación muestra «Destino: ****8765 · USD» y «Llegan aprox. USD 202,70 (tipo 7.400)». Al **Confirmar**, el resultado dice «Llegaron USD 202,70 (tipo 7.400)», y en **Mis transferencias** la fila muestra «PYG 1.500.000 → USD 202,70».
+- **Con `curl`** (sesión de `cliente1` en `cookies.txt`). La cotización **no escribe nada**, así que no lleva clave de idempotencia:
+  ```bash
+  curl -s -b cookies.txt -H 'Content-Type: application/json' \
+    -d '{"sourceAccountId":"cccccccc-0000-0000-0000-000000000001","destinationAccountNumber":"2000008765","amount":"1500000"}' \
+    http://localhost:3000/api/v1/transfers/quote
+  # {"destinationMaskedNumber":"****8765","destinationCurrency":"USD","amount":"1500000","currency":"PYG",
+  #  "creditedAmount":"202.70","exchangeRate":"7400","rateSide":"SELL"}
+  ```
+  La transferencia es el mismo `POST /api/v1/transfers` de siempre, con su `Idempotency-Key`. La `201` suma `creditedAmount`, `creditedCurrency`, `exchangeRate` y `rateSide`. En una transferencia en la misma moneda, la tasa y el lado vienen en `null`.
+
+### La tasa: compra y venta
+Las tasas viven en `transfers.tbq_exchange_rates`, en guaraníes por 1 dólar, con una tasa de compra, una de venta y la fecha desde la que rigen. La semilla carga una tasa **ficticia**: compra 7.300 y venta 7.400. El lado de la tasa se elige según qué hace el cliente con los dólares:
+
+| El cliente… | El banco… | Tasa | Ejemplo (verificado contra el stack) |
+|---|---|---|---|
+| manda PYG a una cuenta en USD (compra dólares) | vende USD | **venta** (7.400) | 1.500.000 ÷ 7.400 = 202,7027… → **USD 202,70** |
+| manda USD a una cuenta en PYG (vende dólares) | compra USD | **compra** (7.300) | 100,00 × 7.300 → **PYG 730.000** |
+
+- La base exige `venta >= compra > 0` (`CHECK`). La diferencia entre las dos es el margen del banco.
+- **Vigencia:** rige la tasa más reciente cuya fecha de vigencia sea anterior o igual al momento de la operación. Las fechas se guardan en UTC, como todas las del sistema. La tasa «del día X» se carga con las **00:00 de X en Paraguay expresadas en UTC** (hoy, las 03:00 UTC), para que el cambio de tasa coincida con el cambio de día que ve el cliente, igual que el límite diario.
+- **Una tasa se puede corregir mientras ninguna transferencia la usó.** Después es evidencia de lo que se cobró: un trigger rechaza el `UPDATE` o el `DELETE`. Si una tasa mal cargada ya se usó, se carga otra que rija desde ahora y, si hace falta, el operador reversa las transferencias afectadas.
+- **En `prod` no hay tasa semilla** (los datos de prueba no corren ahí, ADR-017): hasta que tesorería cargue la primera, toda transferencia entre monedas se rechaza con `422 EXCHANGE_RATE_UNAVAILABLE`.
+
+### El redondeo: uno solo, `HALF_EVEN`
+El monto convertido se redondea **una sola vez**, al final, a la escala de la moneda de destino (USD con 2 decimales, PYG sin decimales). Redondear en dos pasos podría correr un empate.
+
+Se usa `RoundingMode.HALF_EVEN`, el «redondeo del banquero»: ante un empate exacto, redondea hacia el dígito par. Así sube la mitad de las veces y baja la otra mitad, y en muchas conversiones no acumula un sesgo hacia un lado. Con una tasa hipotética con medio guaraní:
+
+| Conversión | Resultado exacto | `HALF_EVEN` | `HALF_UP` |
+|---|---|---|---|
+| USD 1,00 × 7.300,5 | 7.300,5 | **7.300** (baja al par) | 7.301 |
+| USD 1,00 × 7.301,5 | 7.301,5 | **7.302** (sube al par) | 7.302 |
+
+Fuentes (verificadas en el texto original):
+- Fowler, *Patterns of Enterprise Application Architecture*, «Money», p. 371: su `Money.multiply` usa `ROUND_HALF_EVEN` por defecto y deja elegir otro modo: *«We're providing a default rounding mode but you can set one yourself as well.»* En la p. 368 recomienda que la conversión entre monedas no sea una simple multiplicación: *«it's wise to have a convertor object to encapsulate the algorithm»*. Ese objeto es `ExchangeRate.convert`.
+- Bloch, *Effective Java*, ítem 60, p. 220: `BigDecimal` da control total del redondeo, útil *«if you're performing business calculations with legally mandated rounding behavior»*. Si el regulador fijara otro modo, se cambia en un solo lugar.
+- Horstmann, *Core Java*, vol. I, p. 175: `HALF_UP` es *«the rounding mode that you learned in school»*. También es válido; se eligió `HALF_EVEN` porque no tiene sesgo.
+
+Si el monto convertido redondea a cero (por ejemplo, 1 PYG son USD 0,00), la transferencia se rechaza con `422 AMOUNT_TOO_SMALL` y no mueve dinero.
+
+### Qué se guarda y qué pasa después
+- **La transferencia guarda la conversión:** la copia de la tasa aplicada, el id de la fila de la que salió, el lado (compra o venta) y el monto acreditado. Un reintento con la misma `Idempotency-Key` devuelve exactamente la misma respuesta aunque la tasa haya cambiado.
+- **Cotización y transferencia usan la misma regla** (`TransferQuoter`). El frontend nunca calcula la conversión: muestra lo que respondió el backend (CONSTITUTION VI-bis.4). Lo que muestra la cotización es «aprox.», porque la tasa podría cambiar entre la cotización y la confirmación; la transferencia usa la tasa vigente al ejecutarse.
+- **Límite diario en la moneda de origen:** transferir 1.500.000 PYG a una cuenta en USD suma 1.500.000 al acumulado de PYG y nada al de USD.
+- **La reversa no recotiza.** Debita del destino exactamente lo que se le acreditó y devuelve al origen exactamente lo que se debitó, con la tasa original. Ni el cliente ni el banco ganan o pierden por un cambio de tasa entre la transferencia y la reversa. Verificado contra el stack: después de la reversa, `****1234` recupera los 1.500.000 PYG y `****8765` vuelve a USD 1.000,00. Si el destino ya no tiene los dólares, `422 REVERSAL_INSUFFICIENT_FUNDS`, no se mueve dinero y el rechazo queda en la auditoría (`REVERSAL_REJECTED`).
+- **Avisos (outbox):** cada titular ve el monto en la moneda de su cuenta: «Enviaste PYG 1.500.000 a ****8765.» y «Recibiste USD 202,70 de ****1234.».
+
+### Simplificaciones y límites conocidos
+- **Sin posición de cambio.** Un banco real registra la compra y la venta de divisas contra cuentas propias, y el margen como ganancia. Acá el débito en PYG y el crédito en USD van directo entre las cuentas de los clientes, así que la suma de saldos de cada moneda no se mantiene constante.
+- **La tasa no vence:** rige hasta que se carga otra, sin antigüedad máxima. La mejora sería rechazar una tasa más vieja que un máximo configurable, para no operar con una tasa olvidada.
+- **Un solo par (USD/PYG).** Un `CHECK` evita cargar otro par que el código no entiende. Sumar monedas sería sumar pares y una regla para elegir el lado.
+
+Decisión completa: ADR-037 en [`docs/decisiones.md`](docs/decisiones.md).
 
 ## Mis transferencias (cliente)
-- **Desde la pantalla:** entrá como `cliente1` y abrí **Mis transferencias** en el menú de arriba. Lista de a 10, la más reciente primero: fecha (hora de Paraguay), `****1234 → ****4321`, monto y estado (Completada, Rechazada, Reversada). Una rechazada muestra el motivo; una reversada, cuándo se reversó. Al tocar una fila se ve el detalle.
+- **Desde la pantalla:** entrá como `cliente1` y abrí **Mis transferencias** en el menú de arriba. Lista de a 10, la más reciente primero: fecha (hora de Paraguay), `****1234 → ****4321`, monto y estado (Completada, Rechazada, Reversada). Una rechazada muestra el motivo; una reversada, cuándo se reversó. Una transferencia entre monedas muestra los dos montos («PYG 1.500.000 → USD 202,70»). Al tocar una fila se ve el detalle, que entre monedas suma el monto acreditado y el tipo de cambio («7.400 (venta)»).
 - **Con `curl`** (sesión de `cliente1` en `cookies.txt`): `GET /api/v1/transfers?page=0&size=10` y `GET /api/v1/transfers/{id}`. Una transferencia ajena responde `404 TRANSFER_NOT_FOUND`.
 
 ## Reversar una transferencia (operador)
@@ -261,7 +369,8 @@ Lanza 50 `POST` en paralelo desde `cliente1` (****1234, saldo 15.000.000) hacia 
 - Solo se reversa una transferencia `COMPLETADA`, dentro de las **24 horas desde que quedó completada** (si no, `422 REVERSAL_WINDOW_EXPIRED`; una rechazada o pendiente, `422 TRANSFER_NOT_REVERSIBLE`).
 - La reversa se hace con **contra-asientos**: se debita el destino y se acredita el origen. **Nunca se borra ni se modifica un movimiento** (ADR-033).
 - Una transferencia **ya reversada** responde `409 TRANSFER_ALREADY_REVERSED` y no mueve dinero (repetir la reversa es seguro).
-- Si la cuenta de destino **no tiene saldo** para devolver el dinero: `422 REVERSAL_INSUFFICIENT_FUNDS`, no cambia nada y el rechazo queda en la auditoría (`REVERSAL_REJECTED`).
+- **Entre monedas**, la reversa usa los montos guardados, sin recotizar: debita del destino lo acreditado y devuelve al origen lo debitado. La confirmación de la pantalla dice los dos montos.
+- Si la cuenta de destino **no tiene saldo** para devolver el dinero: `422 REVERSAL_INSUFFICIENT_FUNDS`, no se mueve dinero y el rechazo queda en la auditoría (`REVERSAL_REJECTED`).
 - **El límite diario se devuelve:** una transferencia reversada deja de contar para el límite del cliente.
 - Un cliente que intenta reversar recibe `403`. La reversa queda en la auditoría (`TRANSFER_REVERSED`).
 
@@ -356,7 +465,7 @@ El pipeline `.github/workflows/ci.yml` corre en cada push y pull request a `main
 
 **Dependabot** (`.github/dependabot.yml`) abre cada semana PR de actualización para Maven (`/backend`), npm (`/bff` y `/frontend`) y las GitHub Actions, con un máximo de 5 PR abiertos por ecosistema.
 
-**Dónde ver los resultados:** pestaña *Actions* del repositorio (cada job muestra su log) y, al final de cada corrida, la sección *Artifacts* (`trivy-report`, `backend-test-reports` si hubo fallas). La insignia de arriba requiere sesión en GitHub porque el repositorio es privado.
+**Dónde ver los resultados:** pestaña *Actions* del repositorio (cada job muestra su log) y, al final de cada corrida, la sección *Artifacts* (`trivy-report`, `backend-test-reports` si hubo fallas).
 
 ## Datos de prueba para probar en local (ficticios)
 Al arrancar el backend con el perfil `local`, Flyway carga automáticamente estos datos de prueba (carpetas `db/<módulo>/seed`). Todos son inventados: «Banco Prueba S.A.» no existe.
@@ -377,21 +486,27 @@ Cuentas de prueba (el número completo nunca se muestra: la API lo envía enmasc
 | `cliente2` | `****8765` | USD | 1.000,00 | Activa |
 | `cliente2` | `****9999` | PYG | 0 | Inactiva |
 
+Tipo de cambio de prueba (RA1, ficticio): compra 7.300 y venta 7.400 PYG por USD, vigente desde el 01/01/2026 a las 00:00 de Paraguay.
+
 Movimientos de prueba (HU-04.1): `****1234` trae 35, `****5678` 7, `****4321` 22, `****8765` 6 y `****9999` 2. Las fechas son **relativas al momento en que se crea la base**, así que los filtros «Últimos 7 días» y «Este mes» siempre tienen datos recientes. El último movimiento de cada cuenta deja `balance_after` igual al saldo de la cuenta, y las transferencias entre `cliente1` y `cliente2` son pares de débito y crédito con la contraparte enmascarada.
 
 > **Solo por ser una prueba técnica** la base se crea ya con usuarios y contraseñas conocidas, para que se pueda probar apenas se levanta. En un sistema real **no se cargarían datos en el primer arranque**: los usuarios se dan de alta por un proceso controlado, cada uno define su contraseña y nada de esto se publica en un README. Por eso los datos semilla están separados de las migraciones y **se desactivan en `prod`** (`banking.flyway.seed-enabled: false` en `application-prod.yml`, ADR-017).
 
 ## Pruebas
 ```bash
-cd backend && ./mvnw verify     # 656 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
-cd bff && npm test              # 56 pruebas
-cd frontend && npm test         # 130 pruebas
-./scripts/e2e-login.sh          # 94 chequeos de punta a punta contra el sistema real
+cd backend && ./mvnw verify     # 793 pruebas contra SQL Server real (Testcontainers), incluye ArchUnit y pruebas de contrato
+cd bff && npm test              # 78 pruebas
+cd frontend && npm test         # 173 pruebas
+./scripts/e2e-login.sh          # 115 chequeos de punta a punta contra el sistema real
 ```
 Las **pruebas mínimas del enunciado** están en la tabla [Cómo cumple el enunciado](#cómo-cumple-el-enunciado): saldo insuficiente, idempotencia, concurrencia, reversa, acceso a cuenta ajena, enmascaramiento antes del LLM y pruebas del frontend. Las de integración nunca usan H2: corren contra SQL Server 2022 en Docker.
 
 ## Supuestos
-El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo y **el evaluador confirmó los supuestos 1 a 7 (19/11/2026)**; el 8, el 9 y el 10 son decisiones propias:
+El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo y **el evaluador respondió el 19/11/2026**. Con esa respuesta:
+- **Confirmados:** el 4, el 5 (toda solicitud bien formada que no cumple una regla se registra), el 6 y el 7, y del 3, los dos límites independientes por moneda de la cuenta debitada y que incluyen las cuentas propias.
+- **A criterio del autor, documentados acá:** del 3, que una transferencia reversada deja de contar para el límite.
+- **Más de lo pedido:** el 1 y el 2. Alcanzaba con la reversa por API; la pantalla y el listado son opcionales y están disponibles solo para el rol OPERADOR.
+- **Decisiones propias:** el 8, el 9 y el 10, y del 3, el día calendario de Paraguay.
 
 | # | Supuesto | Por qué |
 |---|---|---|
@@ -399,7 +514,7 @@ El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo y **
 | 2 | El operador **no tiene cuentas**: ve las transferencias de todos los clientes de las últimas 24 h | Es un rol del banco, no un cliente |
 | 3 | El límite diario es **por moneda** (20.000.000 PYG y 3.000 USD, independientes), por **día calendario de Paraguay**, **incluye** transferencias entre cuentas propias, y una transferencia **reversada deja de contar** | Lectura más estricta y segura de RF4 |
 | 4 | Solo hay transferencias **dentro de Banco Prueba** (sin interbancarias) | RF4 valida que el destino exista y esté activo, así que tiene que estar en nuestra base |
-| 5 | Los rechazos por regla de negocio (saldo, límite, destino, moneda, misma cuenta, origen inactivo) **se registran como `RECHAZADA` con su motivo**; los errores de formato (400) no | RF5 pide el estado `RECHAZADA` «con motivo», y así un reintento con la misma clave devuelve el mismo rechazo |
+| 5 | Los rechazos por regla de negocio (saldo, límite, destino, misma cuenta, origen inactivo, falta de tipo de cambio o monto convertido en cero) **se registran como `RECHAZADA` con su motivo**; los errores de formato (400) no | RF5 pide el estado `RECHAZADA` «con motivo», y así un reintento con la misma clave devuelve el mismo rechazo |
 | 6 | Una reversa se **rechaza** si la cuenta de destino no tiene saldo para devolver el dinero | Ningún saldo puede quedar negativo |
 | 7 | Las 24 h de la reversa se cuentan **desde que la transferencia quedó COMPLETADA** | Es el momento en que el dinero se movió |
 | 8 | **Un solo backend y una sola base** (monolito modular, sin microservicios ni broker) | Permite que el débito, el crédito y el evento sean una transacción local (ver ADR-025 en [`docs/decisiones.md`](docs/decisiones.md)) |
@@ -407,22 +522,23 @@ El enunciado deja algunos puntos abiertos. Las dudas se enviaron por correo y **
 | 10 | La base se crea **con datos de prueba** (usuarios, cuentas y movimientos) | Solo porque es una prueba técnica; la semilla está separada y **no corre en `prod`** |
 
 ## Qué falta y qué haría con más tiempo
-**Requerimientos avanzados elegidos:** RA2 (outbox), RA4 (observabilidad), RA5 (integración continua) y RA6 (50 transferencias concurrentes). **No se hicieron** RA1 (moneda cruzada), RA3 (seguridad reforzada) ni RA7 (modelo de amenazas STRIDE).
+**Requerimientos avanzados elegidos:** RA1 (moneda cruzada), RA2 (outbox), RA4 (observabilidad), RA5 (integración continua) y RA6 (50 transferencias concurrentes). **No se hizo** RA7 (modelo de amenazas STRIDE). De RA3 (seguridad reforzada) se hizo una parte: la espera por cuenta tras logins fallidos y el rate limit (ver [Defensa contra fuerza bruta y abuso](#defensa-contra-fuerza-bruta-y-abuso)); falta el refresh token.
 
 Con más tiempo:
-- **Seguridad (RA3):** rate limit en el login y en las transferencias, bloqueo temporal tras 5 intentos fallidos, refresh token con rotación. Hoy `DESTINATION_NOT_FOUND` permite averiguar si un número de cuenta existe; el rate limit lo mitiga.
+- **Seguridad (resto de RA3):** refresh token con rotación. Hoy `DESTINATION_NOT_FOUND` permite averiguar si un número de cuenta existe; el rate limit de 60 mutaciones por minuto lo mitiga, y un límite propio para ese error lo cerraría.
 - **Timeouts coordinados:** un `LOCK_TIMEOUT` en la transacción de la transferencia, menor que el timeout del BFF, para que una espera de bloqueo larga termine en un error limpio en vez de un éxito tardío (ver [`INCIDENTE.md`](INCIDENTE.md), sección 5).
 - **Retención:** borrar las claves de idempotencia de más de 24 h y los eventos del outbox ya publicados de más de N días.
 - **Paginación por cursor** en movimientos y transferencias, que no se corre cuando llegan filas nuevas.
 - **Broker real** (Kafka o RabbitMQ) como otro adaptador del outbox, sin tocar los casos de uso.
 - **LLM:** un conjunto de evaluación para medir y ajustar el prompt del asistente de reclamos, y probarlo con una clave real.
 - **STRIDE (RA7):** documentar el modelo de amenazas del flujo de transferencia.
+- **Moneda cruzada (RA1):** la posición de cambio del banco, un vencimiento configurable de la tasa y más pares de monedas (ver [sus límites](#simplificaciones-y-límites-conocidos)).
 - **Frontend:** dividir el bundle (hoy ~800 kB) con carga diferida por ruta, y correr `responsive-check.sh` en el CI (necesita el stack completo levantado en el pipeline).
 
 ## Cómo se trabajó
 Este repositorio es el **único que se entrega**, pero el trabajo se organizó desde un **repositorio padre aparte** (privado, **no incluido en esta entrega**), que tiene este repositorio como submódulo `app/`. El repo padre contiene el material de planificación:
 - **Especificaciones con [OpenSpec](https://github.com/Fission-AI/OpenSpec):** cada historia se trabajó como un cambio de OpenSpec: propuesta (por qué y qué), specs con escenarios (qué tiene que pasar), diseño (decisiones y alternativas) y tareas. El autor leyó y aprobó cada plan **antes** de implementar. Al terminar, el cambio se archiva y sus specs pasan a la especificación vigente.
-- **Registro de decisiones (ADR):** 34 decisiones con contexto, alternativas y fuentes. Las de diseño están resumidas en [`docs/decisiones.md`](docs/decisiones.md), con la misma numeración.
+- **Registro de decisiones (ADR):** 38 decisiones con contexto, alternativas y fuentes. Las de diseño están resumidas en [`docs/decisiones.md`](docs/decisiones.md), con la misma numeración.
 - **Backlog** con épicas e historias trazadas a cada commit (`(HU-xx.y)` en el asunto y `Refs:` al pie), PRD por épica y una **constitución** del proyecto: reglas no negociables sobre dinero, seguridad, arquitectura y estilo, contra las que se revisó cada cambio.
 - **Fuentes verificadas** (OWASP, RFC 9457, el borrador IETF de `Idempotency-Key`, libros de arquitectura y patrones) usadas para justificar las decisiones.
 
@@ -438,7 +554,7 @@ En este repositorio, cada historia se entregó en **un PR por componente** (back
 
 **Cómo se validó lo sugerido:**
 - **Antes de implementar:** cada plan lo **leyó y aprobó el autor**, y se contrastó con el enunciado y con la constitución del proyecto. Las citas de fuentes (OWASP, RFC, libros) se verificaron contra la versión oficial.
-- **Lógica y dinero:** pruebas automatizadas para cada requisito (656 en el backend, 56 en el BFF, 130 en el frontend y 94 chequeos e2e), contra **SQL Server real**, incluidas las pruebas mínimas del enunciado, concurrencia real con hilos y la evidencia de RA6 contra el sistema levantado.
+- **Lógica y dinero:** pruebas automatizadas para cada requisito (793 en el backend, 78 en el BFF, 173 en el frontend y 115 chequeos e2e), contra **SQL Server real**, incluidas las pruebas mínimas del enunciado, concurrencia real con hilos y la evidencia de RA6 contra el sistema levantado.
 - **Revisión de cada cambio:** el modelo de planificación revisó cada diff contra el diseño y la constitución, volvió a correr las pruebas y corrigió lo que encontró (por ejemplo, un problema de refresco de pantalla, un script de e2e que fallaba en silencio, o referencias a documentos que no estaban en este repositorio). El autor probó la aplicación a mano y autorizó cada commit.
 - **Seguridad y datos:** reglas verificadas por código y por pruebas (ArchUnit para las dependencias, enmascarado garantizado por tipos, ningún dato sensible en logs ni auditoría), más análisis estático (Semgrep) y de dependencias (Trivy) en cada cambio.
 

@@ -107,7 +107,7 @@ public class TransferReversal implements ReverseTransferUseCase {
 		PostingResult posting;
 		try {
 			posting = postTransfer.postReversal(transfer.sourceAccountId(), transfer.destinationAccountId(), amount,
-					transfer.id());
+					transfer.credited(), transfer.id());
 		}
 		catch (InsufficientFundsException e) {
 			throw refused(transfer.id(), "REVERSAL_INSUFFICIENT_FUNDS", new ReversalInsufficientFundsException());

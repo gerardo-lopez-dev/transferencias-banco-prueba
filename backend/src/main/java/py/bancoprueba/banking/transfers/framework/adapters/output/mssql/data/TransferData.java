@@ -13,7 +13,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** Row of {@code transfers.tbq_transfers}. Mutable only in its outcome: status, reason, completion date and reversal data. */
+/** Row of {@code transfers.tbq_transfers}. Mutable only in its outcome: status, reason, completion date, conversion and reversal data. */
 @Entity
 @Table(schema = "transfers", name = "tbq_transfers")
 public class TransferData {
@@ -69,13 +69,31 @@ public class TransferData {
 	@Column(name = "reversal_reason", length = 140)
 	private String reversalReason;
 
+	/** The rate row used, a copy of its value and the converted amount: all five are null or none is (D2). */
+	@Column(name = "exchange_rate_id")
+	private UUID exchangeRateId;
+
+	@Column(name = "exchange_rate", precision = 19, scale = 6)
+	private BigDecimal exchangeRate;
+
+	@Column(name = "rate_side", length = 4)
+	private String rateSide;
+
+	@Column(name = "credited_amount", precision = 19, scale = 4)
+	private BigDecimal creditedAmount;
+
+	@JdbcTypeCode(SqlTypes.CHAR)
+	@Column(name = "credited_currency", length = 3)
+	private String creditedCurrency;
+
 	protected TransferData() {
 	}
 
 	public TransferData(UUID id, UUID customerId, UUID sourceAccountId, UUID destinationAccountId,
 			String destinationLast4, BigDecimal amount, String currency, String description, String status,
 			String rejectionReason, LocalDateTime createdAt, LocalDateTime completedAt, LocalDateTime reversedAt,
-			String reversedBy, String reversalReason) {
+			String reversedBy, String reversalReason, UUID exchangeRateId, BigDecimal exchangeRate, String rateSide,
+			BigDecimal creditedAmount, String creditedCurrency) {
 		this.id = id;
 		this.customerId = customerId;
 		this.sourceAccountId = sourceAccountId;
@@ -91,17 +109,28 @@ public class TransferData {
 		this.reversedAt = reversedAt;
 		this.reversedBy = reversedBy;
 		this.reversalReason = reversalReason;
+		this.exchangeRateId = exchangeRateId;
+		this.exchangeRate = exchangeRate;
+		this.rateSide = rateSide;
+		this.creditedAmount = creditedAmount;
+		this.creditedCurrency = creditedCurrency;
 	}
 
 	/** The only change a transfer goes through: its outcome (and, for a reversal, who reversed it and when). */
 	public void applyOutcome(String status, String rejectionReason, LocalDateTime completedAt,
-			LocalDateTime reversedAt, String reversedBy, String reversalReason) {
+			LocalDateTime reversedAt, String reversedBy, String reversalReason, UUID exchangeRateId,
+			BigDecimal exchangeRate, String rateSide, BigDecimal creditedAmount, String creditedCurrency) {
 		this.status = status;
 		this.rejectionReason = rejectionReason;
 		this.completedAt = completedAt;
 		this.reversedAt = reversedAt;
 		this.reversedBy = reversedBy;
 		this.reversalReason = reversalReason;
+		this.exchangeRateId = exchangeRateId;
+		this.exchangeRate = exchangeRate;
+		this.rateSide = rateSide;
+		this.creditedAmount = creditedAmount;
+		this.creditedCurrency = creditedCurrency;
 	}
 
 	public UUID getId() {
@@ -162,6 +191,26 @@ public class TransferData {
 
 	public String getReversalReason() {
 		return reversalReason;
+	}
+
+	public UUID getExchangeRateId() {
+		return exchangeRateId;
+	}
+
+	public BigDecimal getExchangeRate() {
+		return exchangeRate;
+	}
+
+	public String getRateSide() {
+		return rateSide;
+	}
+
+	public BigDecimal getCreditedAmount() {
+		return creditedAmount;
+	}
+
+	public String getCreditedCurrency() {
+		return creditedCurrency;
 	}
 
 }

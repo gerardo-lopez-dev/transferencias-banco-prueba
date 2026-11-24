@@ -55,7 +55,8 @@ public record OutboxEvent(UUID id, UUID aggregateId, TransferEventMessage messag
 		TransferEventMessage message = new TransferEventMessage(eventId, type, occurredAt, transfer.id(),
 				transfer.sourceAccountId(), transfer.destinationAccountId(), sourceMaskedNumber,
 				destinationMaskedNumber, transfer.amount().amount().toPlainString(),
-				transfer.amount().currency().name());
+				transfer.amount().currency().name(), transfer.credited().amount().toPlainString(),
+				transfer.credited().currency().name());
 		return new OutboxEvent(eventId, transfer.id(), message, OutboxStatus.PENDING, 0, occurredAt, null, occurredAt,
 				null);
 	}

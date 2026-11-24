@@ -34,6 +34,9 @@ class RuleBasedClaimClassifierTest {
 			Me llegó un correo de phishing y puse mi clave | FRAUDE | ALTA
 			Hackearon mi usuario del banco | FRAUDE | ALTA
 			No autoricé ese cobro | FRAUDE | ALTA
+			Me debitaron de la cuenta sin autorización. Mi tarjeta es nueva | FRAUDE | ALTA
+			Hicieron un pago con mi tarjeta SIN MI AUTORIZACIÓN | FRAUDE | ALTA
+			Mi transferencia quedó sin autorizar | TRANSFERENCIA | MEDIA
 			El cajero se quedó con mi tarjeta | TARJETA | MEDIA
 			Mi tarjeta de débito no funciona en el comercio | TARJETA | MEDIA
 			La transferencia de ayer no llegó al destinatario | TRANSFERENCIA | MEDIA

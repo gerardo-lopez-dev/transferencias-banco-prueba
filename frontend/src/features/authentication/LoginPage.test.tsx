@@ -105,8 +105,23 @@ describe('LoginPage', () => {
     await fillAndSubmit(user, 'cliente1', 'wrong')
 
     expect(await screen.findByText('Usuario o contraseña inválidos')).toBeInTheDocument()
+    expect(
+      screen.getByText('Si fallaste varias veces, esperá unos minutos antes de volver a intentar.'),
+    ).toBeInTheDocument()
     expect(screen.getByLabelText('Usuario')).toHaveValue('cliente1')
     expect(screen.getByRole('button', { name: 'Ingresar' })).toBeEnabled()
+  })
+
+  it('shows the wait message on 429 and keeps the username', async () => {
+    recordLogins(() => problem(429, 'RATE_LIMITED', 'Too many requests'))
+    const user = userEvent.setup()
+    renderLogin()
+
+    await fillAndSubmit(user, 'cliente1', 'Cliente1!2026')
+
+    expect(await screen.findByText('Demasiados intentos. Esperá un momento y volvé a probar.')).toBeInTheDocument()
+    expect(screen.queryByText(/Si fallaste varias veces/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Usuario')).toHaveValue('cliente1')
   })
 
   it('shows the connection message on 503', async () => {
@@ -132,6 +147,7 @@ describe('LoginPage', () => {
     expect(
       await screen.findByText('No pudimos conectar con el banco. Intentá de nuevo en unos minutos.'),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/Si fallaste varias veces/)).not.toBeInTheDocument()
   })
 
   it('disables the button while pending and sends a single request on a double click', async () => {

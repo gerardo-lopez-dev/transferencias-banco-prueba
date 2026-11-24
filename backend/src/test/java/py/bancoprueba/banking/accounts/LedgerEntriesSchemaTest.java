@@ -127,7 +127,7 @@ class LedgerEntriesSchemaTest {
 			}
 			BigDecimal amount = (BigDecimal) row.get("amount");
 			balance = "CREDIT".equals(row.get("type")) ? balance.add(amount) : balance.subtract(amount);
-			assertThat((BigDecimal) row.get("balance_after")).isEqualByComparingTo(balance);
+			assertThat((BigDecimal) row.get("balance_after")).as("account %s, %s of %s", currentAccount, row.get("type"), amount).isEqualByComparingTo(balance);
 		}
 	}
 

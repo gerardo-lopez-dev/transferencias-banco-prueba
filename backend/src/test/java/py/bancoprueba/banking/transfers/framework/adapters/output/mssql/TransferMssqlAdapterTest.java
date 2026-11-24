@@ -28,6 +28,8 @@ import py.bancoprueba.banking.accounts.domain.vo.Money;
 import py.bancoprueba.banking.support.LedgerFixtures;
 import py.bancoprueba.banking.transfers.application.ports.output.TransferOutputPort;
 import py.bancoprueba.banking.transfers.domain.entity.Transfer;
+import py.bancoprueba.banking.transfers.domain.vo.Conversion;
+import py.bancoprueba.banking.transfers.domain.vo.RateSide;
 import py.bancoprueba.banking.transfers.domain.vo.RejectionReason;
 import py.bancoprueba.banking.transfers.domain.vo.TransferStatus;
 
@@ -123,6 +125,27 @@ class TransferMssqlAdapterTest {
 		assertThat(stored.amount().amount().toPlainString()).isEqualTo("12.50");
 		assertThat(stored.destinationAccountId()).isEqualTo(destination);
 		assertThat(stored.destinationLast4()).isEqualTo("0007");
+	}
+
+	@Test
+	void aConvertedTransferIsStoredAndReadBackWithItsConversion() {
+		UUID source = new LedgerFixtures(jdbc).account(ANA, "PYG");
+		Transfer transfer = pending(source, null);
+		transfers.insert(transfer);
+		Conversion conversion = new Conversion(UUID.fromString("dddddddd-0000-0000-0000-000000000001"),
+				new BigDecimal("7400.000000"), RateSide.SELL, new Money(new BigDecimal("202.70"), Currency.USD));
+
+		transfers.update(transfer.complete(Instant.parse("2026-11-18T10:15:31.456Z"), conversion));
+		entityManager.clear();
+
+		Transfer stored = transfers.findById(transfer.id()).orElseThrow();
+		assertThat(stored.conversion()).isEqualTo(conversion);
+		assertThat(stored.credited()).isEqualTo(new Money(new BigDecimal("202.70"), Currency.USD));
+		Map<String, Object> row = jdbc.queryForMap("SELECT * FROM transfers.tbq_transfers WHERE id = ?", transfer.id().toString());
+		assertThat((BigDecimal) row.get("exchange_rate")).isEqualByComparingTo("7400");
+		assertThat(row.get("rate_side")).isEqualTo("SELL");
+		assertThat((BigDecimal) row.get("credited_amount")).isEqualByComparingTo("202.70");
+		assertThat(row.get("credited_currency")).isEqualTo("USD");
 	}
 
 	@Test

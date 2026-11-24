@@ -10,9 +10,14 @@ const envSchema = z.object({
   FRONTEND_DIST: z.string().min(1).optional(),
   // Upstream timeout. Default (10000) is applied in loadConfig only outside production (CONSTITUTION §V-ter).
   API_TIMEOUT_MS: z.coerce.number().int().positive(),
+  // Rate limits per minute. Defaults (10 and 60) are applied in loadConfig only outside production.
+  BFF_LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive(),
+  BFF_API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive(),
 });
 
 const LOCAL_DEFAULT_API_TIMEOUT_MS = '10000';
+const LOCAL_DEFAULT_LOGIN_RATE_LIMIT = '10';
+const LOCAL_DEFAULT_API_RATE_LIMIT = '60';
 
 export interface Config {
   port: number;
@@ -21,6 +26,8 @@ export interface Config {
   cookieSecure: boolean;
   frontendDist: string | undefined;
   apiTimeoutMs: number;
+  loginRateLimitPerMinute: number;
+  apiRateLimitPerMinute: number;
 }
 
 export class ConfigError extends Error {
@@ -38,6 +45,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (cleaned['NODE_ENV'] !== 'production' && cleaned['API_TIMEOUT_MS'] === undefined) {
     cleaned['API_TIMEOUT_MS'] = LOCAL_DEFAULT_API_TIMEOUT_MS;
   }
+  if (cleaned['NODE_ENV'] !== 'production') {
+    cleaned['BFF_LOGIN_RATE_LIMIT_PER_MINUTE'] ??= LOCAL_DEFAULT_LOGIN_RATE_LIMIT;
+    cleaned['BFF_API_RATE_LIMIT_PER_MINUTE'] ??= LOCAL_DEFAULT_API_RATE_LIMIT;
+  }
   const result = envSchema.safeParse(cleaned);
   if (!result.success) {
     const names = new Set(result.error.issues.map((i) => String(i.path[0])));
@@ -51,6 +62,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     cookieSecure: e.BFF_COOKIE_SECURE === 'true',
     frontendDist: e.FRONTEND_DIST,
     apiTimeoutMs: e.API_TIMEOUT_MS,
+    loginRateLimitPerMinute: e.BFF_LOGIN_RATE_LIMIT_PER_MINUTE,
+    apiRateLimitPerMinute: e.BFF_API_RATE_LIMIT_PER_MINUTE,
   };
 }
 

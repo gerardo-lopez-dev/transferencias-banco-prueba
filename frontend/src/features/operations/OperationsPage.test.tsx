@@ -47,11 +47,17 @@ function mockList(...pages: unknown[][]) {
   )
 }
 
-/** Records the reversal request (body text, or '' when none) and answers with `respond`. */
+/**
+ * Records the reversal body and answers with `respond`. Like the BFF, it rejects a POST that is not JSON
+ * (CSRF, ADR-019).
+ */
 function mockReversal(respond: () => Response) {
   const bodies: string[] = []
   server.use(
     http.post(url('/api/v1/operations/transfers/t1/reversal'), async ({ request }) => {
+      if (request.headers.get('Content-Type') !== 'application/json') {
+        return HttpResponse.json({ code: 'UNSUPPORTED_MEDIA_TYPE' }, { status: 415 })
+      }
       bodies.push(await request.text())
       return respond()
     }),
@@ -96,7 +102,34 @@ describe('OperationsPage', () => {
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
     expect(await screen.findByText('Transferencia reversada.')).toBeInTheDocument()
-    expect(bodies).toEqual([''])
+    expect(bodies).toEqual(['{}'])
+  })
+
+  it('shows both amounts on a cross-currency row and card', async () => {
+    const cross = { ...open, id: 't5', amount: '1500000', creditedAmount: '202.70', creditedCurrency: 'USD', exchangeRate: '7400', rateSide: 'SELL' }
+    mockList([cross, open])
+    render()
+    const rows = await screen.findAllByTestId('operation-row')
+    expect(rows[0]!).toHaveTextContent('PYG 1.500.000 → USD 202,70')
+    expect(rows[1]!).toHaveTextContent('PYG 500.000')
+    expect(rows[1]!).not.toHaveTextContent('→ USD')
+    expect(screen.getAllByTestId('operation-card')[0]!).toHaveTextContent('PYG 1.500.000 → USD 202,70')
+  })
+
+  it('the reversal confirmation says what is debited from the destination and returned to the source', async () => {
+    const cross = { ...open, amount: '1500000', creditedAmount: '202.70', creditedCurrency: 'USD', exchangeRate: '7400', rateSide: 'SELL' }
+    mockList([cross])
+    render()
+    const dialog = await openDialog()
+    expect(dialog).toHaveTextContent('Se debitan USD 202,70 de la cuenta de destino y se devuelven PYG 1.500.000 a la de origen.')
+  })
+
+  it('the reversal confirmation of a same-currency transfer is unchanged', async () => {
+    mockList([open])
+    render()
+    const dialog = await openDialog()
+    expect(dialog).toHaveTextContent('PYG 500.000 de ****1234 a ****4321. Se devuelve el dinero a la cuenta de origen.')
+    expect(dialog).not.toHaveTextContent('Se debitan')
   })
 
   it('shows the empty message', async () => {
@@ -129,14 +162,14 @@ describe('OperationsPage', () => {
     expect(screen.queryByRole('button', { name: 'Reversar' })).not.toBeInTheDocument()
   })
 
-  it('omits the body when no reason is typed', async () => {
+  it('sends an empty JSON object when no reason is typed', async () => {
     mockList([open], [reversed])
     const bodies = mockReversal(() => HttpResponse.json(reversed))
     render()
     await openDialog()
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar reversa' }))
     await screen.findByText('Transferencia reversada.')
-    expect(bodies).toEqual([''])
+    expect(bodies).toEqual(['{}'])
   })
 
   it('on 409 warns and refreshes the list', async () => {

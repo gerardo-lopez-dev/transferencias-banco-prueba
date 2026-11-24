@@ -127,19 +127,19 @@ class TransferReverseTest {
 		// REVERSADA without date or operator, and reversal data on a COMPLETADA, are impossible states.
 		assertThatThrownBy(() -> new Transfer(base.id(), base.customerId(), base.sourceAccountId(),
 				base.destinationAccountId(), base.destinationLast4(), base.amount(), base.description(),
-				TransferStatus.REVERSADA, null, base.createdAt(), COMPLETED, null, "operador1", null))
+				TransferStatus.REVERSADA, null, base.createdAt(), COMPLETED, null, "operador1", null, null))
 			.isInstanceOf(InvalidTransferException.class);
 		assertThatThrownBy(() -> new Transfer(base.id(), base.customerId(), base.sourceAccountId(),
 				base.destinationAccountId(), base.destinationLast4(), base.amount(), base.description(),
-				TransferStatus.REVERSADA, null, base.createdAt(), COMPLETED, COMPLETED, null, null))
+				TransferStatus.REVERSADA, null, base.createdAt(), COMPLETED, COMPLETED, null, null, null))
 			.isInstanceOf(InvalidTransferException.class);
 		assertThatThrownBy(() -> new Transfer(base.id(), base.customerId(), base.sourceAccountId(),
 				base.destinationAccountId(), base.destinationLast4(), base.amount(), base.description(),
-				TransferStatus.COMPLETADA, null, base.createdAt(), COMPLETED, COMPLETED, "operador1", null))
+				TransferStatus.COMPLETADA, null, base.createdAt(), COMPLETED, COMPLETED, "operador1", null, null))
 			.isInstanceOf(InvalidTransferException.class);
 		assertThatThrownBy(() -> new Transfer(base.id(), base.customerId(), base.sourceAccountId(),
 				base.destinationAccountId(), base.destinationLast4(), base.amount(), base.description(),
-				TransferStatus.COMPLETADA, null, base.createdAt(), COMPLETED, null, null, "motivo"))
+				TransferStatus.COMPLETADA, null, base.createdAt(), COMPLETED, null, null, "motivo", null))
 			.isInstanceOf(InvalidTransferException.class);
 	}
 
