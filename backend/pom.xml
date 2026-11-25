@@ -17,7 +17,7 @@
 		<java.version>21</java.version>
 		<archunit.version>1.5.1</archunit.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
-		<springdoc.version>3.2.0</springdoc.version>
+		<springdoc.version>3.2.1</springdoc.version>
 		<anthropic.version>2.75.0</anthropic.version>
 		<swagger-request-validator.version>3.0.0</swagger-request-validator.version>
 	</properties>
