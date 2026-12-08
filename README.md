@@ -528,6 +528,7 @@ Con más tiempo:
 - **Seguridad (resto de RA3):** refresh token con rotación. Hoy `DESTINATION_NOT_FOUND` permite averiguar si un número de cuenta existe; el rate limit de 60 mutaciones por minuto lo mitiga, y un límite propio para ese error lo cerraría.
 - **Timeouts coordinados:** un `LOCK_TIMEOUT` en la transacción de la transferencia, menor que el timeout del BFF, para que una espera de bloqueo larga termine en un error limpio en vez de un éxito tardío (ver [`INCIDENTE.md`](INCIDENTE.md), sección 5).
 - **Retención:** borrar las claves de idempotencia de más de 24 h y los eventos del outbox ya publicados de más de N días.
+- **Claves primarias ordenadas:** los ids son UUID v4 (`UUID.randomUUID()`, aleatorios) en columnas `UNIQUEIDENTIFIER` con PK *clustered*, así que cada inserción cae en un lugar al azar del índice y lo fragmenta. Con este volumen no se nota; con millones de movimientos convendría un id ordenado por tiempo. Ojo: SQL Server ordena `UNIQUEIDENTIFIER` empezando por los últimos 6 bytes, así que un UUID v7 estándar **no** queda en orden; habría que usar un generador con el orden de SQL Server, `NEWSEQUENTIALID()`, o un `BIGINT IDENTITY` como clave *clustered* y el UUID como id público con índice aparte.
 - **Paginación por cursor** en movimientos y transferencias, que no se corre cuando llegan filas nuevas.
 - **Broker real** (Kafka o RabbitMQ) como otro adaptador del outbox, sin tocar los casos de uso.
 - **LLM:** un conjunto de evaluación para medir y ajustar el prompt del asistente de reclamos, y probarlo con una clave real.
