@@ -12,7 +12,7 @@ public class TestcontainersConfiguration {
 	@Bean
 	@ServiceConnection
 	MSSQLServerContainer sqlServerContainer() {
-		return new MSSQLServerContainer(DockerImageName.parse("mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04"))
+		return new MSSQLServerContainer(DockerImageName.parse("mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04"))
 			.acceptLicense();
 	}
 

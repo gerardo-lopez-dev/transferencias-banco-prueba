@@ -5,7 +5,7 @@
 services:
   # SQL Server. ./run-local.sh starts only this service (the backend runs from Maven on the host).
   sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+    image: mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
@@ -24,7 +24,7 @@ services:
   # One-off admin process: creates the "banking" database if missing, then exits.
   # Reuses the sqlserver image for its sqlcmd.
   db-init:
-    image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+    image: mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
     depends_on:
       sqlserver:
         condition: service_healthy
