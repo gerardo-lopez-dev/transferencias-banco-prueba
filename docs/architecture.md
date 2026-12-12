@@ -15,6 +15,8 @@ Navegador ──► BFF (Node + TypeScript, Fastify) ──► API (Java 21 + Sp
 | `backend/` | API REST en Java con **arquitectura hexagonal**, la explicada abajo |
 | `api/` | Contratos OpenAPI: `openapi.yaml` (API) y `bff.openapi.yaml` (BFF). Se escriben **antes** que el código (API first) |
 
+Cómo se comunican estas piezas en una transferencia, con diagramas: [transfer-flow.md](transfer-flow.md).
+
 ## 2. Arquitectura hexagonal del backend
 
 ### 2.1 La idea en una frase
