@@ -560,3 +560,7 @@ En este repositorio, cada historia se entregó en **un PR por componente** (back
 - **Seguridad y datos:** reglas verificadas por código y por pruebas (ArchUnit para las dependencias, enmascarado garantizado por tipos, ningún dato sensible en logs ni auditoría), más análisis estático (Semgrep) y de dependencias (Trivy) en cada cambio.
 
 El autor puede explicar y modificar en vivo cualquier parte de la entrega.
+
+## Licencia
+
+Este proyecto se publica bajo la [PolyForm Noncommercial License 1.0.0](LICENSE): se puede usar, copiar y modificar para **estudio, investigación y otros fines no comerciales**. Queda prohibido todo uso comercial sin permiso escrito del autor. No es una licencia de código abierto aprobada por la OSI.
